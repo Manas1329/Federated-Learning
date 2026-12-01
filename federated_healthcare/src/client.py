@@ -127,7 +127,6 @@ net = ChestCNN().to(device)
 # Data (Loaded via Manifest Partitions)
 # --------------------------------------------------
 
-DATASET_VERSION = os.environ.get("DATASET_VERSION", "dataset_v001")
 if "BATCH_SIZE" in os.environ:
     BATCH_SIZE = int(os.environ["BATCH_SIZE"])
 elif device.type == "cuda" and not USE_DP:
@@ -143,7 +142,10 @@ trainloader, validationloader, testloader = load_hospital_data(
     DATA_PATH,
     batch_size=BATCH_SIZE,
     return_val=True,
-    dataset_version=DATASET_VERSION
+    split_seed=int(os.environ.get("SPLIT_SEED", "42")),
+    train_ratio=float(os.environ.get("TRAIN_RATIO", "0.70")),
+    val_ratio=float(os.environ.get("VALIDATION_RATIO", "0.15")),
+    test_ratio=float(os.environ.get("TEST_RATIO", "0.15"))
 )
 
 if USE_DP:
@@ -527,8 +529,7 @@ class HospitalClient(fl.client.NumPyClient):
                 
                 # ---> DACM METADATA <---
                 "normal_count": float(normal_count),
-                "pneumonia_count": float(pneumonia_count),
-                "dataset_version": str(DATASET_VERSION)
+                "pneumonia_count": float(pneumonia_count)
             }
         )
 
@@ -539,10 +540,12 @@ class HospitalClient(fl.client.NumPyClient):
     def evaluate(self, parameters, config):
         self.set_parameters(parameters)
         round_number = config.get("server_round", 0)
+        evaluation_split = config.get("evaluation_split", "validation")
+        evaluation_mode = config.get("evaluation_mode", "validation")
         evaluation_start = time.perf_counter()
 
-        # Single-pass evaluation on VALIDATION partition only
-        metrics = evaluate_metrics(net, validationloader, device=device)
+        evaluation_loader = testloader if evaluation_split == "test" else validationloader
+        metrics = evaluate_metrics(net, evaluation_loader, device=device)
         loss = metrics["loss"]
         accuracy = metrics["accuracy"]
         f1 = metrics["f1"]
@@ -553,7 +556,7 @@ class HospitalClient(fl.client.NumPyClient):
 
         print(
             f"[{CLIENT_NAME}] "
-            f"Round {round_number} Validation -> "
+            f"{evaluation_mode} (round {round_number}) -> "
             f"Loss: {loss:.4f}, "
             f"Accuracy: {accuracy:.4f}, "
             f"F1: {f1:.4f}, "
@@ -589,7 +592,7 @@ class HospitalClient(fl.client.NumPyClient):
 
         return (
             float(loss),
-            len(validationloader.dataset),
+            len(evaluation_loader.dataset),
             {
                 "accuracy":         float(accuracy),
                 "loss":             float(loss),
@@ -598,7 +601,6 @@ class HospitalClient(fl.client.NumPyClient):
                 "recall":           float(recall),
                 "evaluation_time":  float(evaluation_time),
                 "client_name":      str(CLIENT_NAME),
-                "dataset_version":  str(DATASET_VERSION),
                 "correct":          int(metrics["correct"]),
                 "total":            int(metrics["total"]),
                 "sample_count":     int(metrics["sample_count"]),
@@ -606,7 +608,8 @@ class HospitalClient(fl.client.NumPyClient):
                 "tn":               int(metrics["tn"]),
                 "fp":               int(metrics["fp"]),
                 "fn":               int(metrics["fn"]),
-                "loss_sum":         float(metrics["loss_sum"])
+                "loss_sum":         float(metrics["loss_sum"]),
+                "evaluation_split": str(evaluation_split)
             }
         )
 

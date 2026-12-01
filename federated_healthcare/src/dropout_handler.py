@@ -30,12 +30,14 @@ class AdaptiveServer(Server):
         suffix: str = "a_pure",
         models_dir: str = "../models",
         adaptive_dropout_enabled: bool = True,
-        fixed_deadline_control: bool = False
+        fixed_deadline_control: bool = False,
+        baseline_parameters: Optional[Any] = None
     ):
         super().__init__(client_manager=client_manager, strategy=strategy)
         self.target_clients = target_clients
         self.min_clients = min_clients
         self.total_rounds = total_rounds
+        self.baseline_parameters = baseline_parameters
         self.suffix = suffix
         self.models_dir = models_dir
         self.adaptive_dropout_enabled = adaptive_dropout_enabled
@@ -56,6 +58,27 @@ class AdaptiveServer(Server):
         self._busy_lock = threading.Lock()
         self._initial_round_complete = False
         self._initialization_in_progress = False
+
+    def _evaluate_clients(
+        self,
+        parameters: Any,
+        server_round: int,
+        timeout: Optional[float],
+        evaluation_split: str,
+        evaluation_mode: str,
+    ):
+        previous_parameters = self.parameters
+        previous_split = self.strategy.evaluation_split
+        previous_mode = self.strategy.evaluation_mode
+        try:
+            self.parameters = parameters
+            self.strategy.evaluation_split = evaluation_split
+            self.strategy.evaluation_mode = evaluation_mode
+            return self.evaluate_round(server_round=server_round, timeout=timeout)
+        finally:
+            self.parameters = previous_parameters
+            self.strategy.evaluation_split = previous_split
+            self.strategy.evaluation_mode = previous_mode
 
     def _wait_for_initial_clients(self, timeout: Optional[float]) -> None:
         wait_timeout = int(os.environ.get(
@@ -107,12 +130,32 @@ class AdaptiveServer(Server):
         self._initialization_in_progress = True
         self._wait_for_initial_clients(timeout)
         self.parameters = cast(Any, self._get_initial_parameters(server_round=0, timeout=timeout))
-        log(INFO, "Starting evaluation of initial global parameters")
-        res = self.strategy.evaluate(0, parameters=self.parameters)
-        if res is not None:
-            log(INFO, "initial parameters (loss, other metrics): %s, %s", res[0], res[1])
-            history.add_loss_centralized(server_round=0, loss=res[0])
-            history.add_metrics_centralized(server_round=0, metrics=res[1])
+        initial_parameters = self.parameters
+
+        if self.baseline_parameters is not None:
+            baseline_result = self._evaluate_clients(
+                parameters=self.baseline_parameters,
+                server_round=0,
+                timeout=timeout,
+                evaluation_split="test",
+                evaluation_mode="baseline_test",
+            )
+            if baseline_result is None:
+                raise RuntimeError("Clients returned no results for approved-model test baseline.")
+
+        initial_result = self._evaluate_clients(
+            parameters=initial_parameters,
+            server_round=0,
+            timeout=timeout,
+            evaluation_split="validation",
+            evaluation_mode="validation",
+        )
+        if initial_result is None:
+            raise RuntimeError("Clients returned no results for the initial validation baseline.")
+        initial_loss, initial_metrics, _ = initial_result
+        if initial_loss is not None:
+            history.add_loss_distributed(server_round=0, loss=initial_loss)
+            history.add_metrics_distributed(server_round=0, metrics=initial_metrics)
 
         start_time = timeit.default_timer()
 
@@ -155,6 +198,17 @@ class AdaptiveServer(Server):
             if getattr(self.strategy, 'early_stop_triggered', False):
                 print(f"\n[AdaptiveServer] Early stopping triggered after evaluation of round {current_round}. Halting training.")
                 break
+
+        selected_parameters = self.strategy.best_parameters or self.parameters
+        final_test_result = self._evaluate_clients(
+            parameters=selected_parameters,
+            server_round=self.strategy.current_round_number + 1,
+            timeout=timeout,
+            evaluation_split="test",
+            evaluation_mode="final_test",
+        )
+        if final_test_result is None:
+            raise RuntimeError("Clients returned no results for final distributed test evaluation.")
 
         end_time = timeit.default_timer()
         elapsed = end_time - start_time

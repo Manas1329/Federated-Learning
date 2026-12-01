@@ -2,7 +2,7 @@
 test_periodic_retraining.py
 ===========================
 Comprehensive automated test suite for Controlled Periodic Retraining in Federated Healthcare.
-Verifies dataset manifests, checkpoint integrity, evaluation pooling, optimizer lifecycles,
+Verifies data splitting, checkpoint integrity, evaluation pooling, optimizer lifecycles,
 early stopping, approval/rollback workflows, and compatibility across DP, quantization, and DACM.
 """
 
@@ -25,13 +25,7 @@ if str(SRC_DIR) not in sys.path:
 
 from model import ChestCNN, train, evaluate_metrics, test
 from device_utils import get_device
-from dataset_manifest import (
-    DatasetManifestManager,
-    ManifestDataset,
-    build_manifest_dataloaders,
-    compute_file_sha256,
-    DEFAULT_CLASS_MAPPING
-)
+from utils import load_hospital_data
 from checkpoint_manager import (
     verify_checkpoint,
     save_checkpoint_atomic,
@@ -50,16 +44,13 @@ def create_synthetic_image(path: Path, color: int = 128, size: tuple = (32, 32))
     img.save(path)
 
 
-class TestDatasetManifest(unittest.TestCase):
-    """Verifies dataset manifest generation, immutability, change detection, and partition isolation."""
+class TestDatasetSplits(unittest.TestCase):
+    """Verifies deterministic, stratified in-memory partitions of split_data.py folders."""
 
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.root = Path(self.temp_dir.name)
         self.data_dir = self.root / "hospital_test"
-        self.manifest_dir = self.root / "manifests"
-
-        # Create synthetic hospital folder structure matching real dataset
         self.normal_dir = self.data_dir / "train" / "NORMAL"
         self.pneumonia_dir = self.data_dir / "train" / "PNEUMONIA"
 
@@ -68,141 +59,36 @@ class TestDatasetManifest(unittest.TestCase):
         for i in range(10):
             create_synthetic_image(self.pneumonia_dir / f"person{i+10}_pneumonia_{i}.jpeg", color=i * 15)
 
-        self.manager = DatasetManifestManager(self.manifest_dir)
-
     def tearDown(self):
         self.temp_dir.cleanup()
 
-    def test_existing_directory_accepted_unchanged(self):
-        inventory = self.manager.scan_hospital_images(self.data_dir)
-        self.assertEqual(len(inventory), 20)
-        # Verify original files remain in train/NORMAL and train/PNEUMONIA
-        self.assertTrue(all(p.startswith("train/NORMAL/") or p.startswith("train/PNEUMONIA/") for p in inventory))
+    def test_splits_are_disjoint_stratified_and_cover_dataset(self):
+        train_loader, val_loader, test_loader = load_hospital_data(self.data_dir, batch_size=4)
+        partitions = [
+            set(train_loader.dataset.indices),
+            set(val_loader.dataset.indices),
+            set(test_loader.dataset.indices),
+        ]
+        all_indices = set(range(20))
 
-    def test_class_mapping(self):
-        inventory = self.manager.scan_hospital_images(self.data_dir)
-        for rel_path, info in inventory.items():
-            if "NORMAL" in rel_path:
-                self.assertEqual(info["label"], 0)
-                self.assertEqual(info["class"], "NORMAL")
-            else:
-                self.assertEqual(info["label"], 1)
-                self.assertEqual(info["class"], "PNEUMONIA")
+        self.assertFalse(partitions[0] & partitions[1])
+        self.assertFalse(partitions[0] & partitions[2])
+        self.assertFalse(partitions[1] & partitions[2])
+        self.assertEqual(set.union(*partitions), all_indices)
+        for partition in partitions:
+            labels = {train_loader.dataset.dataset.targets[index] for index in partition}
+            self.assertEqual(labels, {0, 1})
+        self.assertFalse((self.root / "dataset_manifests").exists())
 
-    def test_manifest_generation_and_integrity_hash(self):
-        manifest, created = self.manager.create_manifest(
-            hospital_id="Hospital_Test",
-            hospital_data_path=self.data_dir,
-            version_id="dataset_v001",
-            train_ratio=0.70,
-            val_ratio=0.15,
-            test_ratio=0.15,
-            split_seed=42
-        )
-        self.assertTrue(created)
-        self.assertIn("manifest_hash", manifest)
-        self.assertEqual(len(manifest["manifest_hash"]), 64)
-        self.assertEqual(manifest["counts"]["total"], 20)
+    def test_splits_are_reproducible(self):
+        first = load_hospital_data(self.data_dir, batch_size=4)
+        second = load_hospital_data(self.data_dir, batch_size=4)
+        for first_loader, second_loader in zip(first, second):
+            self.assertEqual(first_loader.dataset.indices, second_loader.dataset.indices)
 
-    def test_no_partition_overlap(self):
-        manifest, _ = self.manager.create_manifest(
-            hospital_id="Hospital_Test",
-            hospital_data_path=self.data_dir,
-            version_id="dataset_v001"
-        )
-        train_set = set(manifest["splits"]["train"])
-        val_set = set(manifest["splits"]["validation"])
-        test_set = set(manifest["splits"]["test"])
-
-        self.assertEqual(len(train_set & val_set), 0)
-        self.assertEqual(len(train_set & test_set), 0)
-        self.assertEqual(len(val_set & test_set), 0)
-        self.assertEqual(len(train_set | val_set | test_set), 20)
-
-    def test_stable_split_assignments(self):
-        m1, _ = self.manager.create_manifest(
-            hospital_id="Hospital_Test",
-            hospital_data_path=self.data_dir,
-            version_id="dataset_v001",
-            split_seed=42,
-            force_new=True
-        )
-        m2, _ = self.manager.create_manifest(
-            hospital_id="Hospital_Test",
-            hospital_data_path=self.data_dir,
-            version_id="dataset_v002",
-            parent_version_id="dataset_v001",
-            split_seed=42,
-            force_new=True
-        )
-        self.assertEqual(m1["splits"]["train"], m2["splits"]["train"])
-        self.assertEqual(m1["splits"]["validation"], m2["splits"]["validation"])
-        self.assertEqual(m1["splits"]["test"], m2["splits"]["test"])
-
-    def test_duplicate_detection(self):
-        # Create an exact duplicate of an existing image
-        dup_path = self.normal_dir / "duplicate_img.jpeg"
-        create_synthetic_image(dup_path, color=0)  # same as person0
-        inventory = self.manager.scan_hospital_images(self.data_dir)
-        dup_entries = [info for info in inventory.values() if info["is_duplicate"]]
-        self.assertTrue(len(dup_entries) >= 1)
-
-    def test_missing_dataset_failure(self):
-        non_existent = self.root / "does_not_exist"
-        with self.assertRaises(FileNotFoundError):
-            self.manager.scan_hospital_images(non_existent)
-
-    def test_corrupted_image_handling(self):
-        # Write corrupted bytes with .jpeg extension
-        bad_img = self.normal_dir / "corrupted.jpeg"
-        with open(bad_img, "wb") as f:
-            f.write(b"NOT_A_VALID_JPEG_HEADER_CORRUPTED_DATA")
-
-        inventory = self.manager.scan_hospital_images(self.data_dir)
-        # Corrupted image must be rejected from inventory
-        self.assertNotIn("train/NORMAL/corrupted.jpeg", inventory)
-
-    def test_new_image_version_update_and_preservation(self):
-        m1, _ = self.manager.create_manifest(
-            hospital_id="Hospital_Test",
-            hospital_data_path=self.data_dir,
-            version_id="dataset_v001"
-        )
-        orig_train_set = set(m1["splits"]["train"])
-        orig_val_set = set(m1["splits"]["validation"])
-        orig_test_set = set(m1["splits"]["test"])
-
-        # Add 4 new images to the SAME existing class folders
-        create_synthetic_image(self.normal_dir / "new_normal_1.jpeg", color=200)
-        create_synthetic_image(self.normal_dir / "new_normal_2.jpeg", color=205)
-        create_synthetic_image(self.pneumonia_dir / "new_pneu_1.jpeg", color=210)
-        create_synthetic_image(self.pneumonia_dir / "new_pneu_2.jpeg", color=215)
-
-        # Detect changes
-        new_inv = self.manager.scan_hospital_images(self.data_dir)
-        diff = self.manager.detect_changes(new_inv, m1)
-        self.assertTrue(diff["has_changes"])
-        self.assertEqual(diff["new_count"], 4)
-
-        # Generate dataset_v002
-        m2, _ = self.manager.create_manifest(
-            hospital_id="Hospital_Test",
-            hospital_data_path=self.data_dir,
-            version_id="dataset_v002",
-            parent_version_id="dataset_v001"
-        )
-
-        # Verify historical assignments were preserved!
-        self.assertTrue(orig_train_set.issubset(set(m2["splits"]["train"])))
-        self.assertTrue(orig_val_set.issubset(set(m2["splits"]["validation"])))
-        self.assertTrue(orig_test_set.issubset(set(m2["splits"]["test"])))
-        self.assertEqual(m2["counts"]["total"], 24)
-
-    def test_no_physical_image_movement(self):
-        # Verify that create_manifest does NOT create 'val' or 'test' directories inside hospital folder
-        self.assertFalse((self.data_dir / "val").exists())
-        self.assertFalse((self.data_dir / "test").exists())
-        self.assertFalse((self.data_dir / "validation").exists())
+    def test_missing_hospital_train_folder_has_clear_error(self):
+        with self.assertRaisesRegex(FileNotFoundError, "Hospital training folder not found"):
+            load_hospital_data(self.root / "missing_hospital")
 
 
 class TestCheckpoints(unittest.TestCase):

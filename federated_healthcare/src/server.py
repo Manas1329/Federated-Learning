@@ -47,8 +47,8 @@ from flwr.common import (
     Scalar,
 )
 
-from paths import RESULTS_DIR, MODELS_DIR, APPROVED_MODELS_DIR, resolve_data_path
-from model import ChestCNN, evaluate_metrics
+from paths import RESULTS_DIR, MODELS_DIR, APPROVED_MODELS_DIR
+from model import ChestCNN
 from device_utils import get_device
 from quantization import dequantize_parameters
 from checkpoint_manager import (
@@ -108,13 +108,6 @@ device = get_device()
 print(f"[Server] Active Run ID: {run_manager.run_id}")
 print(f"[Server] Central device: {device}")
 print(f"[Server] Training mode: {TRAINING_MODE} (ALLOW_RANDOM_FALLBACK={ALLOW_RANDOM_FALLBACK})")
-
-# Set of all known federation participants — used by the auto-unlearn trigger.
-KNOWN_CLIENTS: set = {
-    c.strip()
-    for c in os.environ.get("KNOWN_CLIENTS", "Hospital_A,Hospital_B,Hospital_C").split(",")
-    if c.strip()
-}
 
 round_start_times = {}
 
@@ -204,143 +197,6 @@ def setup_initial_model(
 
 
 # --------------------------------------------------
-# Initial Baseline Validation Evaluation (Before Round 1)
-# --------------------------------------------------
-
-def run_initial_baseline_evaluation(
-    initial_model: ChestCNN,
-    hospital_ids: list[str],
-    manager: RetrainingRunManager,
-    target_device: torch.device
-) -> Dict[str, Any]:
-    """
-    Evaluate initial global model on each hospital's validation partition
-    before round 1 gradient updates.
-    """
-    from utils import load_hospital_data
-
-    print("\n" + "=" * 65)
-    print("  INITIAL BASELINE EVALUATION (BEFORE ROUND 1)")
-    print("=" * 65)
-
-    results = []
-    pooled_tp = 0
-    pooled_tn = 0
-    pooled_fp = 0
-    pooled_fn = 0
-    pooled_loss_sum = 0.0
-    pooled_total = 0
-
-    eval_start = time.perf_counter()
-
-    for h_id in sorted(hospital_ids):
-        data_path = resolve_data_path(None, h_id)
-        trainloader, valloader, testloader = load_hospital_data(data_path, batch_size=32)
-        h_metrics = evaluate_metrics(initial_model, valloader, device=target_device)
-
-        pooled_tp += h_metrics["tp"]
-        pooled_tn += h_metrics["tn"]
-        pooled_fp += h_metrics["fp"]
-        pooled_fn += h_metrics["fn"]
-        pooled_loss_sum += h_metrics["loss_sum"]
-        pooled_total += h_metrics["total"]
-
-        print(
-            f"  {h_id:<14} | Samples: {h_metrics['total']:<4} | "
-            f"Acc: {h_metrics['accuracy']*100:.2f}% | Loss: {h_metrics['loss']:.4f} | "
-            f"F1: {h_metrics['f1']:.4f} | Rec: {h_metrics['recall']:.4f}"
-        )
-
-        results.append({
-            "client": h_id,
-            "sample_count": h_metrics["total"],
-            "correct": h_metrics["correct"],
-            "incorrect": h_metrics["total"] - h_metrics["correct"],
-            "tp": h_metrics["tp"],
-            "tn": h_metrics["tn"],
-            "fp": h_metrics["fp"],
-            "fn": h_metrics["fn"],
-            "loss_sum": h_metrics["loss_sum"],
-            "loss": h_metrics["loss"],
-            "accuracy": h_metrics["accuracy"],
-            "precision": h_metrics["precision"],
-            "recall": h_metrics["recall"],
-            "f1": h_metrics["f1"]
-        })
-
-    eval_duration = time.perf_counter() - eval_start
-
-    pooled_acc = (pooled_tp + pooled_tn) / pooled_total if pooled_total > 0 else 0.0
-    pooled_prec = pooled_tp / (pooled_tp + pooled_fp) if (pooled_tp + pooled_fp) > 0 else 0.0
-    pooled_rec = pooled_tp / (pooled_tp + pooled_fn) if (pooled_tp + pooled_fn) > 0 else 0.0
-    pooled_f1 = (2 * pooled_prec * pooled_rec / (pooled_prec + pooled_rec)) if (pooled_prec + pooled_rec) > 0 else 0.0
-    pooled_loss = pooled_loss_sum / pooled_total if pooled_total > 0 else 0.0
-
-    print("-" * 65)
-    print(
-        f"  POOLED BASELINE | Samples: {pooled_total:<4} | "
-        f"Acc: {pooled_acc*100:.2f}% | Loss: {pooled_loss:.4f} | "
-        f"F1: {pooled_f1:.4f} | Rec: {pooled_rec:.4f} | Duration: {eval_duration:.2f}s"
-    )
-    print("=" * 65 + "\n")
-
-    # Save to initial_metrics.csv
-    init_df = pd.DataFrame(results)
-    init_df.to_csv(manager.initial_metrics_path, index=False)
-
-    return {
-        "pooled": {
-            "accuracy": pooled_acc,
-            "loss": pooled_loss,
-            "f1": pooled_f1,
-            "precision": pooled_prec,
-            "recall": pooled_rec,
-            "total": pooled_total,
-            "duration": eval_duration
-        },
-        "per_hospital": {r["client"]: r for r in results}
-    }
-
-
-# --------------------------------------------------
-# Post-Training Unlearning Auto-Trigger
-# --------------------------------------------------
-
-def _trigger_post_training_unlearning(
-    quarantined_clients: set,
-    suffix: str,
-    active_clients: set,
-):
-    print("\n" + "=" * 62)
-    print("  [AUTO-UNLEARN] POST-TRAINING UNLEARNING TRIGGERED")
-    print("=" * 62)
-    print(f"  [AUTO-UNLEARN] Quarantined clients detected : {quarantined_clients}")
-    print(f"  [AUTO-UNLEARN] Final checkpoint suffix      : {suffix}")
-    print(f"  [AUTO-UNLEARN] Active federation members   : {sorted(active_clients)}")
-    print("=" * 62)
-
-    try:
-        from unlearn_workflow import run_unlearn_workflow
-    except Exception as import_err:
-        print(f"[AUTO-UNLEARN] ERROR: Could not import unlearn_workflow: {import_err}")
-        return
-
-    remaining_active = set(active_clients)
-    for target in sorted(quarantined_clients):
-        print(f"\n[AUTO-UNLEARN] Starting post-training unlearning for: {target}")
-        try:
-            success = run_unlearn_workflow(
-                target_client=target,
-                suffix=suffix,
-                active_clients=remaining_active,
-            )
-            if success:
-                print(f"[AUTO-UNLEARN] Successfully completed unlearning for {target}.")
-        except Exception as unlearn_err:
-            print(f"[AUTO-UNLEARN] Exception during unlearning of {target}: {unlearn_err}")
-
-
-# --------------------------------------------------
 # Persistent Exclusion Helpers
 # --------------------------------------------------
 
@@ -414,6 +270,12 @@ class SaveModelStrategy(fl.server.strategy.FedAvg):
         *args,
         **kwargs
     ):
+        self.evaluation_split = "validation"
+        self.evaluation_mode = "validation"
+        self.best_parameters: Optional[fl.common.Parameters] = None
+        self.baseline_test_metrics: Optional[Dict[str, Any]] = None
+        self.final_test_metrics: Optional[Dict[str, Any]] = None
+        kwargs["on_evaluate_config_fn"] = self._evaluation_config
         super().__init__(*args, **kwargs)
         self.run_manager = run_manager_inst
         self.total_rounds = total_rounds
@@ -443,6 +305,12 @@ class SaveModelStrategy(fl.server.strategy.FedAvg):
 
         self.current_round_parameters: Optional[fl.common.Parameters] = None
         self.current_round_number: int = 0
+
+    def _evaluation_config(self, server_round: int) -> Dict[str, Scalar]:
+        return {
+            "evaluation_split": self.evaluation_split,
+            "evaluation_mode": self.evaluation_mode,
+        }
 
     def _refresh_exclusion(self) -> None:
         self.excluded_cids = _get_excluded_cids(self.excluded_names)
@@ -727,8 +595,64 @@ class SaveModelStrategy(fl.server.strategy.FedAvg):
         weighted_recall = pooled_tp / (pooled_tp + pooled_fn) if (pooled_tp + pooled_fn) > 0 else 0.0
         weighted_f1 = (2 * weighted_precision * weighted_recall / (weighted_precision + weighted_recall)) if (weighted_precision + weighted_recall) > 0 else 0.0
 
+        per_hospital = {}
+        for num_examples, client_metrics in metrics_list:
+            client_name = client_metrics.get("client_name")
+            if not isinstance(client_name, str):
+                continue
+            per_hospital[client_name] = {
+                "total": int(num_examples),
+                "correct": int(metric_float(client_metrics, "correct")),
+                "loss": metric_float(client_metrics, "loss"),
+                "accuracy": metric_float(client_metrics, "accuracy"),
+                "precision": metric_float(client_metrics, "precision"),
+                "recall": metric_float(client_metrics, "recall"),
+                "f1": metric_float(client_metrics, "f1"),
+                "tp": int(metric_float(client_metrics, "tp")),
+                "tn": int(metric_float(client_metrics, "tn")),
+                "fp": int(metric_float(client_metrics, "fp")),
+                "fn": int(metric_float(client_metrics, "fn")),
+            }
+
+        if self.evaluation_mode in ("baseline_test", "final_test"):
+            test_results = {
+                "pooled": {
+                    "accuracy": weighted_accuracy,
+                    "precision": weighted_precision,
+                    "recall": weighted_recall,
+                    "f1": weighted_f1,
+                    "loss": weighted_loss,
+                    "total": total_examples,
+                },
+                "per_hospital": per_hospital,
+            }
+            if self.evaluation_mode == "baseline_test":
+                self.baseline_test_metrics = test_results
+            else:
+                self.final_test_metrics = test_results
+
+            print("\n" + "=" * 56)
+            print(f"  DISTRIBUTED {self.evaluation_mode.replace('_', ' ').upper()}")
+            print("=" * 56)
+            print(f"  Clients Evaluated   : {len(results)}")
+            print(f"  Total Test Samples  : {total_examples}")
+            print(f"  Pooled Accuracy     : {weighted_accuracy * 100:.2f}%")
+            print(f"  Pooled Loss         : {weighted_loss:.4f}")
+            print(f"  Pooled F1 Score     : {weighted_f1:.4f}")
+            print("=" * 56)
+            return weighted_loss, {
+                "accuracy": weighted_accuracy,
+                "loss": weighted_loss,
+                "f1": weighted_f1,
+                "precision": weighted_precision,
+                "recall": weighted_recall,
+            }
+
         print("\n" + "=" * 56)
-        print(f"  GLOBAL ROUND {server_round} VALIDATION RESULTS")
+        if server_round == 0:
+            print("  INITIAL DISTRIBUTED VALIDATION BASELINE")
+        else:
+            print(f"  GLOBAL ROUND {server_round} VALIDATION RESULTS")
         print("=" * 56)
         print(f"  Clients Evaluated   : {len(results)}")
         print(f"  Total Val Samples   : {total_examples}")
@@ -759,6 +683,25 @@ class SaveModelStrategy(fl.server.strategy.FedAvg):
             header=not os.path.exists(self.run_manager.round_metrics_path),
             index=False
         )
+        if server_round == 0:
+            initial_rows = []
+            for _, metrics in metrics_list:
+                initial_rows.append({
+                    "client": metrics.get("client_name", "Unknown"),
+                    "sample_count": int(metric_float(metrics, "total")),
+                    "correct": int(metric_float(metrics, "correct")),
+                    "incorrect": int(metric_float(metrics, "total") - metric_float(metrics, "correct")),
+                    "tp": int(metric_float(metrics, "tp")),
+                    "tn": int(metric_float(metrics, "tn")),
+                    "fp": int(metric_float(metrics, "fp")),
+                    "fn": int(metric_float(metrics, "fn")),
+                    "loss": metric_float(metrics, "loss"),
+                    "accuracy": metric_float(metrics, "accuracy"),
+                    "precision": metric_float(metrics, "precision"),
+                    "recall": metric_float(metrics, "recall"),
+                    "f1": metric_float(metrics, "f1"),
+                })
+            pd.DataFrame(initial_rows).to_csv(self.run_manager.initial_metrics_path, index=False)
 
         # ==========================================================
         # EXACT CHECKPOINT SELECTION & ATOMIC PERSISTENCE
@@ -777,6 +720,7 @@ class SaveModelStrategy(fl.server.strategy.FedAvg):
                 self.best_val_acc = weighted_accuracy
                 self.best_round = server_round
                 self.patience_counter = 0
+                self.best_parameters = self.current_round_parameters
 
                 best_meta = {
                     "run_id": self.run_manager.run_id,
@@ -831,11 +775,9 @@ class SaveModelStrategy(fl.server.strategy.FedAvg):
 
                 targets_to_unlearn = self.quarantined_clients | self.excluded_names
                 if targets_to_unlearn:
-                    _surviving_clients = KNOWN_CLIENTS - self.excluded_names
-                    _trigger_post_training_unlearning(
-                        quarantined_clients=targets_to_unlearn,
-                        suffix=SUFFIX,
-                        active_clients=_surviving_clients,
+                    print(
+                        "[AUTO-UNLEARN] Skipped: the existing unlearning workflow "
+                        "requires local hospital data and is not run by the data-free server."
                     )
 
         # Trust Module recording
@@ -878,7 +820,7 @@ if __name__ == "__main__":
     MIN_CLIENTS = max(2, math.ceil(0.6 * TARGET_CLIENTS))
 
     # Initialize model (Fresh or Warm-Start with verification)
-    init_model, init_params, parent_id, parent_run = setup_initial_model(
+    _, init_params, parent_id, parent_run = setup_initial_model(
         training_mode=TRAINING_MODE,
         init_path_str=INIT_MODEL_PATH_ENV,
         allow_random=ALLOW_RANDOM_FALLBACK,
@@ -901,17 +843,22 @@ if __name__ == "__main__":
         "early_stopping_patience": EARLY_STOPPING_PATIENCE,
         "early_stopping_min_delta": EARLY_STOPPING_MIN_DELTA,
         "min_rounds": MIN_ROUNDS,
-        "dataset_version": os.environ.get("DATASET_VERSION", "dataset_v001")
+        "split_seed": int(os.environ.get("SPLIT_SEED", "42")),
+        "train_ratio": float(os.environ.get("TRAIN_RATIO", "0.70")),
+        "validation_ratio": float(os.environ.get("VALIDATION_RATIO", "0.15")),
+        "test_ratio": float(os.environ.get("TEST_RATIO", "0.15")),
     }
     run_manager.init_run(run_config)
 
-    # Initial Baseline Validation Evaluation before Round 1
-    init_eval_results = run_initial_baseline_evaluation(
-        initial_model=init_model,
-        hospital_ids=list(KNOWN_CLIENTS),
-        manager=run_manager,
-        target_device=device
-    )
+    gate = ModelApprovalGate(APPROVED_MODELS_DIR)
+    baseline_parameters = None
+    if gate.approved_model_path.exists():
+        baseline_state, _ = load_raw_state_dict(gate.approved_model_path, map_location="cpu")
+        baseline_model = ChestCNN()
+        baseline_model.load_state_dict(baseline_state, strict=True)
+        baseline_parameters = ndarrays_to_parameters([
+            value.cpu().numpy() for value in baseline_model.state_dict().values()
+        ])
 
     strategy = SaveModelStrategy(
         run_manager_inst=run_manager,
@@ -945,6 +892,7 @@ if __name__ == "__main__":
         strategy=strategy,
         target_clients=TARGET_CLIENTS,
         min_clients=MIN_CLIENTS,
+        baseline_parameters=baseline_parameters,
         total_rounds=TOTAL_ROUNDS,
         hard_deadline=DROPOUT_HARD_DEADLINE,
         alpha=0.3,
@@ -981,21 +929,17 @@ if __name__ == "__main__":
     )
 
     # --------------------------------------------------
-    # POST-TRAINING FINAL INDEPENDENT TESTING
+    # Distributed final testing and model approval
     # --------------------------------------------------
     print("\n" + "=" * 65)
-    print("  FINAL INDEPENDENT TEST EVALUATION (RESERVED TEST COHORT)")
+    print("  FINAL DISTRIBUTED TEST EVALUATION")
     print("=" * 65)
 
-    gate = ModelApprovalGate(APPROVED_MODELS_DIR)
     selected_ckpt = run_manager.best_model_path if run_manager.best_model_path.exists() else run_manager.final_model_path
 
-    test_results = gate.evaluate_checkpoint_on_data(
-        checkpoint_path=selected_ckpt,
-        hospital_ids=list(KNOWN_CLIENTS),
-        split="test",
-        device=device
-    )
+    test_results = strategy.final_test_metrics
+    if test_results is None:
+        raise RuntimeError("Federated clients did not return final test metrics.")
 
     test_rows = []
     for h_id, m in sorted(test_results["per_hospital"].items()):
@@ -1042,23 +986,11 @@ if __name__ == "__main__":
     # --------------------------------------------------
     # MODEL APPROVAL WORKFLOW
     # --------------------------------------------------
-    baseline_metrics = None
-    if gate.approved_model_path.exists():
-        try:
-            baseline_metrics = gate.evaluate_checkpoint_on_data(
-                checkpoint_path=gate.approved_model_path,
-                hospital_ids=list(KNOWN_CLIENTS),
-                split="test",
-                device=device
-            )
-        except Exception as bex:
-            print(f"[APPROVAL] Warning: Could not evaluate existing approved baseline: {bex}")
-
     promoted, decision_reason = gate.decide_and_apply(
         candidate_path=selected_ckpt,
         candidate_metrics=test_results,
         run_id=run_manager.run_id,
-        baseline_metrics=baseline_metrics
+        baseline_metrics=strategy.baseline_test_metrics
     )
 
     run_manager.finalize(

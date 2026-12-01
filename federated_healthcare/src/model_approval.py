@@ -14,16 +14,13 @@ import shutil
 from pathlib import Path
 from datetime import datetime
 from typing import Dict, Any, Optional, Tuple
-import torch
 
 SRC_DIR = Path(__file__).resolve().parent
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
-from paths import APPROVED_MODELS_DIR, resolve_data_path
-from model import ChestCNN, evaluate_metrics
+from paths import APPROVED_MODELS_DIR
 from checkpoint_manager import load_raw_state_dict, save_checkpoint_atomic
-from device_utils import get_device
 
 
 class ModelApprovalGate:
@@ -60,65 +57,6 @@ class ModelApprovalGate:
                     "baseline_loss",
                     "max_hospital_deterioration"
                 ])
-
-    def evaluate_checkpoint_on_data(
-        self,
-        checkpoint_path: Path,
-        hospital_ids: list[str],
-        split: str = "test",
-        device: Optional[torch.device] = None
-    ) -> Dict[str, Any]:
-        """Evaluate a checkpoint on specified hospital data split."""
-        from utils import load_hospital_data
-
-        target_device = device or get_device()
-        state_dict, metadata = load_raw_state_dict(checkpoint_path, map_location="cpu")
-
-        model = ChestCNN()
-        model.load_state_dict(state_dict)
-        model.to(target_device)
-        model.eval()
-
-        hospital_metrics = {}
-        pooled_tp = 0
-        pooled_tn = 0
-        pooled_fp = 0
-        pooled_fn = 0
-        pooled_loss_sum = 0.0
-        pooled_total = 0
-
-        for h_id in hospital_ids:
-            data_path = resolve_data_path(None, h_id)
-            trainloader, valloader, testloader = load_hospital_data(data_path, batch_size=32)
-            loader = testloader if split == "test" else valloader
-
-            m = evaluate_metrics(model, loader, device=target_device)
-            hospital_metrics[h_id] = m
-
-            pooled_tp += m["tp"]
-            pooled_tn += m["tn"]
-            pooled_fp += m["fp"]
-            pooled_fn += m["fn"]
-            pooled_loss_sum += m["loss_sum"]
-            pooled_total += m["total"]
-
-        pooled_acc = (pooled_tp + pooled_tn) / pooled_total if pooled_total > 0 else 0.0
-        pooled_prec = pooled_tp / (pooled_tp + pooled_fp) if (pooled_tp + pooled_fp) > 0 else 0.0
-        pooled_rec = pooled_tp / (pooled_tp + pooled_fn) if (pooled_tp + pooled_fn) > 0 else 0.0
-        pooled_f1 = (2 * pooled_prec * pooled_rec / (pooled_prec + pooled_rec)) if (pooled_prec + pooled_rec) > 0 else 0.0
-        pooled_loss = pooled_loss_sum / pooled_total if pooled_total > 0 else 0.0
-
-        return {
-            "pooled": {
-                "accuracy": pooled_acc,
-                "precision": pooled_prec,
-                "recall": pooled_rec,
-                "f1": pooled_f1,
-                "loss": pooled_loss,
-                "total": pooled_total
-            },
-            "per_hospital": hospital_metrics
-        }
 
     def assess_candidate(
         self,

@@ -8,7 +8,11 @@ random.seed(42)
 from pathlib import Path
 import sys
 
-from src.paths import PROJECT_ROOT, DATA_DIR
+SRC_DIR = Path(__file__).resolve().parents[1]
+if str(SRC_DIR) not in sys.path:
+    sys.path.insert(0, str(SRC_DIR))
+
+from paths import PROJECT_ROOT, DATA_DIR
 
 # Dataset path
 # By default, assumes the raw kaggle dataset is unzipped at `data/chest_xray/chest_xray/train`

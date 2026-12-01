@@ -17,7 +17,7 @@ SCRIPTS_DIR = SRC_DIR / "scripts"
 TESTS_DIR = SRC_DIR / "tests"
 
 # Core Directories
-DATA_DIR = FEDERATED_HEALTHCARE_DIR / "data" if (FEDERATED_HEALTHCARE_DIR / "data").exists() else PROJECT_ROOT / "data"
+DATA_DIR = PROJECT_ROOT / "data"
 MODELS_DIR = FEDERATED_HEALTHCARE_DIR / "models"
 DASHBOARD_DIR = FEDERATED_HEALTHCARE_DIR / "dashboard"
 
@@ -30,8 +30,7 @@ PLOTS_DIR = DASHBOARD_DIR / "plots"
 FIGURES_DIR = PLOTS_DIR / "figures"
 REPORTS_DIR = DASHBOARD_DIR / "classification_reports"
 
-# Periodic Retraining & Manifest Directories
-MANIFESTS_DIR = FEDERATED_HEALTHCARE_DIR / "dataset_manifests"
+# Periodic Retraining Directories
 APPROVED_MODELS_DIR = MODELS_DIR / "approved"
 RUNS_MODELS_DIR = MODELS_DIR / "runs"
 RUNS_RESULTS_DIR = RESULTS_DIR / "runs"
@@ -45,7 +44,6 @@ EXPERIMENTS_RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 PLOTS_DIR.mkdir(parents=True, exist_ok=True)
 FIGURES_DIR.mkdir(parents=True, exist_ok=True)
 REPORTS_DIR.mkdir(parents=True, exist_ok=True)
-MANIFESTS_DIR.mkdir(parents=True, exist_ok=True)
 APPROVED_MODELS_DIR.mkdir(parents=True, exist_ok=True)
 RUNS_MODELS_DIR.mkdir(parents=True, exist_ok=True)
 RUNS_RESULTS_DIR.mkdir(parents=True, exist_ok=True)

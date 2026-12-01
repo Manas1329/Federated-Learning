@@ -137,6 +137,7 @@ Only the relevant hospital folder is needed on each device:
 | Device 4 (Server) | **No data needed** |
 
 The server **never** accesses patient data.
+Initial-baseline, validation, final-test, and approval metrics are computed by hospital clients and sent as metrics only.
 
 ---
 
