@@ -1,9 +1,15 @@
 import os
+import sys
 import pandas as pd
 import matplotlib.pyplot as plt
 import numpy as np
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SRC_DIR = os.path.join(BASE_DIR, "src")
+if SRC_DIR not in sys.path:
+    sys.path.insert(0, SRC_DIR)
+from paths import resolve_run_results_dir
+
 DASHBOARD_DIR = os.path.join(BASE_DIR, "dashboard")
 COMPARISONS_DIR = os.path.join(DASHBOARD_DIR, "comparisons")
 os.makedirs(COMPARISONS_DIR, exist_ok=True)
@@ -18,7 +24,7 @@ configs = {
 plt.figure(figsize=(10, 6))
 has_data = False
 for label, suffix in configs.items():
-    metrics_path = os.path.join(DASHBOARD_DIR, "results", suffix, f"metrics_{suffix}.csv")
+    metrics_path = os.path.join(str(resolve_run_results_dir(suffix)), f"metrics_{suffix}.csv")
     if os.path.exists(metrics_path):
         df = pd.read_csv(metrics_path)
         if 'Round' in df.columns and 'Accuracy' in df.columns:
@@ -37,7 +43,7 @@ plt.close()
 plt.figure(figsize=(10, 6))
 has_data = False
 for label, suffix in configs.items():
-    metrics_path = os.path.join(DASHBOARD_DIR, "results", suffix, f"metrics_{suffix}.csv")
+    metrics_path = os.path.join(str(resolve_run_results_dir(suffix)), f"metrics_{suffix}.csv")
     if os.path.exists(metrics_path):
         df = pd.read_csv(metrics_path)
         if 'Round' in df.columns and 'Loss' in df.columns:

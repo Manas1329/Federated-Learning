@@ -4,7 +4,7 @@ An end-to-end framework implementing medical image classification (Pneumonia det
 
 Key Features:
 * **Dynamic INT8 Quantization:** Reduces communication payload size by **75%** while retaining high performance.
-* **Differential Privacy (DP-SGD):** Leverages PyTorch **Opacus** to enforce strict mathematical privacy bounds across federated clients without resetting privacy budgets across rounds.
+* **Differential Privacy (DP-SGD):** Uses PyTorch **Opacus** for per-sample clipping, noise addition, and cumulative per-client privacy accounting across rounds. Secure RNG is disabled by default for experimentation; enable it for production-grade randomness.
 * **Adaptive Dropout Handling:** Server dynamically manages timeouts and grace periods depending on whether computationally heavy DP-SGD is enabled.
 
 ---
@@ -25,10 +25,9 @@ Federated-Learning/
 │   │   ├── classification_reports/       # Evaluation metric report text files
 │   │   │   ├── classification_report_no_quantization.txt
 │   │   │   └── classification_report_quantized.txt
-│   │   ├── results/                      # Raw log CSV files
-│   │   │   ├── metrics_*.csv
-│   │   │   ├── round_metrics_*.csv
-│   │   │   └── Hospital_*_*.csv
+│   │   ├── results/
+│   │   │   ├── runs/<RUN_ID>/            # Isolated metrics, config, and client CSVs
+│   │   │   └── active_runs/              # Dashboard pointers to latest mode runs
 │   │   └── plots/                        # Output plots
 │   │       ├── comparison_summary.md     # Comparative markdown table
 │   │       ├── payload_reduction.png
@@ -67,9 +66,10 @@ USE_QUANTIZATION=1
 USE_DP=0
 
 # DP Hyperparameters (Only active if USE_DP=1)
-DP_NOISE_MULTIPLIER=0.5
-DP_MAX_GRAD_NORM=1.5
+DP_NOISE_MULTIPLIER=1.0
+DP_MAX_GRAD_NORM=1.0
 DP_DELTA=1e-5
+DP_ACCOUNTANT=prv
 
 # Force training on CPU (1) or let it auto-detect GPU (0)
 FORCE_CPU=0
@@ -178,8 +178,12 @@ On startup, each client makes deterministic, stratified train/validation/test su
 ### 3. Training Modes: Fresh vs Warm-Start
 
 #### Fresh Initialisation (`TRAINING_MODE=fresh`)
-- Initialises a new ChestCNN with deterministic random seed (`SPLIT_SEED=42`).
-- Saves baseline checkpoint as `initial_model.pth`.
+- Initialises a new ChestCNN using `EXPERIMENT_SEED` (which defaults to `SPLIT_SEED`).
+- Never initializes from an approved/global checkpoint; records a null parent checkpoint.
+- Verifies the new weights differ from the approved, previous-approved, and current
+  suffix checkpoint weights when those checkpoints are present.
+- Saves `initial_model.pth` and all run artifacts under a unique run ID. Reusing an
+  existing `RUN_ID` is rejected to protect prior results.
 
 #### Warm-Start Retraining (`TRAINING_MODE=warm_start` — Default)
 - Loads the approved global model from `INIT_MODEL_PATH` or `models/approved/global_model.pth`.
@@ -191,11 +195,89 @@ On startup, each client makes deterministic, stratified train/validation/test su
 2. **Round-Wise Validation**: In each federated round, the server aggregates client updates into a new candidate model. Clients evaluate this model on their validation partition in a single inference pass and return aggregate counts.
 3. **Exact Checkpoint Selection**: The primary checkpoint criterion is pooled validation loss. When an improvement $\ge \text{MIN\_DELTA}$ (0.001) occurs, `best_model.pth` is saved atomically.
 4. **Early Stopping**: If validation loss does not improve for `EARLY_STOPPING_PATIENCE` (5) consecutive rounds after `MIN_ROUNDS` (5), federated rounds stop cleanly.
-5. **Final Independent Testing**: Connected clients evaluate `best_model.pth` on their local test partitions; only metrics are returned to the server.
+5. **Final Independent Testing**: After training, the server reloads the exact
+   `best_model.pth` selected by validation loss, distributes those parameters, and
+   asks clients to evaluate their held-out test partitions; only metrics are returned.
 6. **Model Approval & Rollback**: Evaluates candidate metrics against configurable experimental safeguards (`MODEL_MIN_ACCURACY=0.80`, `MODEL_MIN_PNEUMONIA_RECALL=0.85`). If approved, atomically promotes to `models/approved/global_model.pth` and archives the prior approved model to `models/approved/previous_global_model.pth`.
 7. **Post-Training Unlearning**: The current unlearning workflow requires local hospital data, so the data-free server reports and skips this step when a client is quarantined. A client-side unlearning workflow is needed to enable it without server-side images.
 
-### 5. Launch Commands
+Each run uses its own `models/runs/<RUN_ID>` and
+`dashboard/results/runs/<RUN_ID>` directories. Client CSVs are stored beneath that
+run directory and are never appended to a prior experiment. Dashboard readers follow
+the active-run pointers while preserving access to legacy result directories. In DP
+mode Opacus clips per-sample gradients, adds noise, and keeps one new accountant per
+client process; epsilon accumulates over all local fit calls in that run. Secure RNG
+is off by default, so reported epsilon does not itself guarantee cryptographically
+secure randomness. Adam state is reset at the start of every local fit in both DP
+and non-DP mode, so only model parameters are carried between federated rounds.
+
+### 5. Controlled Fresh DP Comparison (Experiments A/B)
+
+Use the same dataset, `SPLIT_SEED`, `EXPERIMENT_SEED`, architecture, preprocessing,
+rounds, local epochs, batch size, client set, quantization, and evaluation settings.
+Change only `USE_DP` between A and B (use a distinct `RUN_ID` for each output folder).
+Choose a new `EXPERIMENT_SEED` not used by an earlier checkpoint; use that same seed
+for both A and B. These are repeatable single-seed comparisons, not evidence of
+statistical significance.
+
+Set these values in `.env` for **Experiment A**:
+
+```ini
+TRAINING_MODE=fresh
+INIT_MODEL_PATH=
+RUN_ID=FL-A-20261202-01
+EXPERIMENT_SEED=20261202
+SPLIT_SEED=42
+TRAIN_RATIO=0.70
+VALIDATION_RATIO=0.15
+TEST_RATIO=0.15
+NUM_ROUNDS=10
+MIN_ROUNDS=5
+LOCAL_EPOCHS=2
+BATCH_SIZE=4
+LEARNING_RATE=0.001
+TARGET_CLIENTS=3
+MIN_CLIENTS=2
+FORCE_CPU=0
+EARLY_STOPPING_ENABLED=1
+EARLY_STOPPING_PATIENCE=5
+EARLY_STOPPING_MIN_DELTA=0.001
+USE_QUANTIZATION=1
+USE_DP=0
+DP_NOISE_MULTIPLIER=1.0
+DP_MAX_GRAD_NORM=1.0
+DP_DELTA=1e-5
+DP_ACCOUNTANT=prv
+DROPOUT_HARD_DEADLINE=180
+ROUND_TIMEOUT=1800
+```
+
+Launch one server and all three clients from separate PowerShell terminals at the
+repository root:
+
+```powershell
+python federated_healthcare\src\server.py
+python federated_healthcare\src\client.py  # CLIENT_NAME=Hospital_A, DATA_PATH=.\data\hospital_A
+python federated_healthcare\src\client.py  # CLIENT_NAME=Hospital_B, DATA_PATH=.\data\hospital_B
+python federated_healthcare\src\client.py  # CLIENT_NAME=Hospital_C, DATA_PATH=.\data\hospital_C
+```
+
+Set the client-specific values in each client terminal before launching it:
+
+```powershell
+$env:CLIENT_NAME = "Hospital_A"
+$env:DATA_PATH = ".\data\hospital_A"
+```
+
+Repeat with `Hospital_B`/`.\data\hospital_B` and `Hospital_C`/`.\data\hospital_C`.
+For **Experiment B**, keep the settings above unchanged except set
+`RUN_ID=FL-B-20261202-01` and `USE_DP=1`. All four processes read `.env` at startup,
+so stop the previous run before changing `.env`. DP runs log noise multiplier,
+clipping norm, delta, batch/step counts, and cumulative epsilon. Compare the saved
+run configurations and split counts to confirm that DP is the only training
+configuration difference.
+
+### 6. Launch Commands
 
 #### Server Launch:
 ```bash

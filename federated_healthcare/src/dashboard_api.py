@@ -46,6 +46,7 @@ if os.path.exists(_ENV_FILE):
                     os.environ[_k] = _v.strip()
 
 import dashboard_state as ds
+from paths import resolve_run_results_dir
 
 try:
     from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException
@@ -114,7 +115,7 @@ def _get_results_info():
         suffix = "b_quantized"
     else:
         suffix = "a_pure"
-    results_dir = Path(BASE_DIR) / "dashboard" / "results" / suffix
+    results_dir = resolve_run_results_dir(suffix)
     return suffix, results_dir
 
 
@@ -197,15 +198,18 @@ def _poll_csv_metrics():
 
     # 3. Per-client CSVs: hospital table + update stats
     try:
-        pattern = str(results_dir / f"*_{suffix}.csv")
-        client_csvs = [
-            f for f in glob.glob(pattern)
-            if not Path(f).name.startswith("metrics_")
-            and not Path(f).name.startswith("round_metrics_")
-        ]
+        client_csvs = glob.glob(str(results_dir / "clients" / "*.csv"))
+        client_csvs.extend(glob.glob(str(results_dir / f"*_{suffix}.csv")))
+        client_csvs = sorted({
+            f for f in client_csvs
+            if not Path(f).name.startswith(("metrics_", "round_metrics_", "trust_"))
+        })
 
         for csv_path in client_csvs:
-            client_name = Path(csv_path).stem.replace(f"_{suffix}", "")
+            client_name = Path(csv_path).stem
+            legacy_suffix = f"_{suffix}"
+            if client_name.endswith(legacy_suffix):
+                client_name = client_name[:-len(legacy_suffix)]
             prev_count  = _csv_last_client_rows.get(client_name, 0)
 
             try:

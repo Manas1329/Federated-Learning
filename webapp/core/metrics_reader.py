@@ -4,11 +4,14 @@ import json
 from pathlib import Path
 from typing import Dict, List, Optional, Any
 from dataclasses import dataclass
-from datetime import datetime
 
 
 def _round_optional(value: Optional[float], places: int) -> Optional[float]:
     return round(value, places) if value is not None else None
+
+
+def _percent_optional(value: Optional[float]) -> Optional[float]:
+    return value * 100 if value is not None else None
 
 
 @dataclass
@@ -62,17 +65,32 @@ class MetricsReader:
     def _resolve_dirs(self):
         project_root = Path(__file__).resolve().parent.parent.parent
         self.RESULTS_DIR = project_root / "federated_healthcare" / "dashboard" / "results"
+        self.RUNS_RESULTS_DIR = self.RESULTS_DIR / "runs"
         self.RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 
     def _get_suffix_dir(self, suffix: str) -> Path:
+        if suffix not in ("a_pure", "b_quantized", "c_dp"):
+            raise ValueError(f"Unknown results suffix: {suffix!r}")
+        pointer_path = self.RESULTS_DIR / "active_runs" / f"{suffix}.json"
+        if pointer_path.is_file():
+            with open(pointer_path, "r", encoding="utf-8") as pointer_file:
+                pointer = json.load(pointer_file)
+            run_id = pointer.get("run_id") if isinstance(pointer, dict) else None
+            if not isinstance(run_id, str) or run_id in ("", ".", "..") or Path(run_id).name != run_id:
+                raise ValueError(f"Invalid active run pointer: {pointer_path}")
+            run_dir = self.RUNS_RESULTS_DIR / run_id
+            if not run_dir.is_dir():
+                raise FileNotFoundError(f"Active run results directory is missing: {run_dir}")
+            return run_dir
         return self.RESULTS_DIR / suffix
 
     def list_suffixes(self) -> List[str]:
-        if not self.RESULTS_DIR.exists():
-            return []
+        known_suffixes = ("a_pure", "b_quantized", "c_dp")
+        active_dir = self.RESULTS_DIR / "active_runs"
         return sorted([
-            d.name for d in self.RESULTS_DIR.iterdir()
-            if d.is_dir() and d.name in ("a_pure", "b_quantized", "c_dp")
+            suffix for suffix in known_suffixes
+            if (self.RESULTS_DIR / suffix).is_dir()
+            or (active_dir / f"{suffix}.json").is_file()
         ])
 
     def read_global_metrics(self, suffix: str = "a_pure") -> List[GlobalRoundMetric]:
@@ -128,7 +146,9 @@ class MetricsReader:
 
     def read_client_metrics(self, suffix: str, client_name: str) -> List[ClientRoundMetric]:
         suffix_dir = self._get_suffix_dir(suffix)
-        csv_file = suffix_dir / f"{client_name}_{suffix}.csv"
+        csv_file = suffix_dir / "clients" / f"{client_name}.csv"
+        if not csv_file.exists():
+            csv_file = suffix_dir / f"{client_name}_{suffix}.csv"
         results = []
         if not csv_file.exists():
             return results
@@ -142,13 +162,6 @@ class MetricsReader:
                                 return None
                             try:
                                 return float(v)
-                            except (ValueError, TypeError):
-                                return None
-                        def _i(v):
-                            if v is None or v == "":
-                                return None
-                            try:
-                                return int(float(v))
                             except (ValueError, TypeError):
                                 return None
                         results.append(ClientRoundMetric(
@@ -232,14 +245,14 @@ class MetricsReader:
             "hospital_code": hospital_code,
             "rounds": rounds_seen,
             "training_times": [
-                next((round(r.training_time_sec, 2) for r in training_rows if r.round == rn), None)
+                next((_round_optional(r.training_time_sec, 2) for r in training_rows if r.round == rn), None)
                 for rn in rounds_seen
             ],
             "accuracies": [
                 _round_optional(
-                    eval_by_round[rn].accuracy * 100
-                    if rn in eval_by_round and eval_by_round[rn].accuracy is not None
-                    else None,
+                    _percent_optional(
+                        eval_by_round[rn].accuracy if rn in eval_by_round else None
+                    ),
                     2,
                 )
                 for rn in rounds_seen

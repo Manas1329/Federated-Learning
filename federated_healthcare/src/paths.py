@@ -1,4 +1,4 @@
-import os
+import json
 import sys
 from pathlib import Path
 
@@ -48,46 +48,83 @@ APPROVED_MODELS_DIR.mkdir(parents=True, exist_ok=True)
 RUNS_MODELS_DIR.mkdir(parents=True, exist_ok=True)
 RUNS_RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 
+
+def resolve_run_results_dir(suffix: str) -> Path:
+    """Resolve the latest run directory for a mode, retaining legacy fallback."""
+    if suffix not in {"a_pure", "b_quantized", "c_dp"}:
+        raise ValueError(f"Unknown results suffix: {suffix!r}")
+    pointer_path = RESULTS_DIR / "active_runs" / f"{suffix}.json"
+    if not pointer_path.is_file():
+        return RESULTS_DIR / suffix
+    with open(pointer_path, "r", encoding="utf-8") as pointer_file:
+        pointer = json.load(pointer_file)
+    if not isinstance(pointer, dict):
+        raise ValueError(f"Invalid active run pointer: {pointer_path}")
+    run_id = pointer.get("run_id")
+    if (
+        not isinstance(run_id, str)
+        or run_id in ("", ".", "..")
+        or Path(run_id).name != run_id
+    ):
+        raise ValueError(f"Invalid active run pointer: {pointer_path}")
+    run_results_dir = RUNS_RESULTS_DIR / run_id
+    if not run_results_dir.is_dir():
+        raise FileNotFoundError(
+            f"Active run {run_id!r} has no results directory: {run_results_dir}"
+        )
+    return run_results_dir
+
+
 def resolve_data_path(env_data_path: str | None = None, client_name: str | None = None) -> Path:
     """
-    Resolve the data path for a client robustly.
-    Tries multiple candidate locations in order:
-    1. If env_data_path is provided:
-       - Direct absolute or relative to cwd
-       - Relative to SRC_DIR (e.g. '../data/hospital_A')
-       - Relative to FEDERATED_HEALTHCARE_DIR
-       - Inside DATA_DIR by directory name
-    2. If client_name is provided:
-       - Case-insensitive search inside DATA_DIR
-    3. Fallback to hospital_A inside DATA_DIR
+    Resolve the requested client dataset without substituting another hospital.
     """
-    if env_data_path:
-        p = Path(env_data_path)
-        candidates = [
-            p.resolve() if p.is_absolute() else None,
-            (Path.cwd() / p).resolve(),
-            (SRC_DIR / p).resolve(),
-            (FEDERATED_HEALTHCARE_DIR / p).resolve(),
-            (DATA_DIR / p.name).resolve(),
-        ]
-        for candidate in candidates:
-            if candidate and candidate.exists() and (candidate / "train").exists():
-                return candidate
-
     target_name = (client_name or "").strip()
-    if target_name:
-        if (DATA_DIR / target_name).exists() and (DATA_DIR / target_name / "train").exists():
-            return DATA_DIR / target_name
-        if (DATA_DIR / target_name.lower()).exists() and (DATA_DIR / target_name.lower() / "train").exists():
-            return DATA_DIR / target_name.lower()
-        if DATA_DIR.exists():
-            for d in DATA_DIR.iterdir():
-                if d.is_dir() and d.name.lower() == target_name.lower() and (d / "train").exists():
-                    return d
+    if env_data_path:
+        path = Path(env_data_path)
+        if path.is_absolute():
+            candidates = [path.resolve()]
+        else:
+            candidates = [
+                (Path.cwd() / path).resolve(),
+                (SRC_DIR / path).resolve(),
+                (FEDERATED_HEALTHCARE_DIR / path).resolve(),
+                (DATA_DIR / path).resolve(),
+            ]
 
-    for fallback in ["hospital_A", "hospital_a", "Hospital_A"]:
-        cand = DATA_DIR / fallback
-        if cand.exists() and (cand / "train").exists():
-            return cand
+        candidate = next((item for item in candidates if item.exists()), None)
+        if candidate is None:
+            raise FileNotFoundError(
+                f"Configured DATA_PATH does not exist: {env_data_path}"
+            )
+        if not candidate.is_dir():
+            raise NotADirectoryError(f"Configured DATA_PATH is not a directory: {candidate}")
 
-    return DATA_DIR / (client_name or "hospital_A")
+        known_hospitals = {"hospitala", "hospitalb", "hospitalc"}
+        normalized_target = "".join(char for char in target_name.lower() if char.isalnum())
+        normalized_path = "".join(
+            char for char in candidate.name.lower() if char.isalnum()
+        )
+        if (
+            normalized_target in known_hospitals
+            and normalized_path in known_hospitals
+            and normalized_target != normalized_path
+        ):
+            raise ValueError(
+                f"DATA_PATH {candidate} does not match client {client_name}."
+            )
+        return candidate
+
+    if not target_name:
+        raise ValueError("A client name or explicit DATA_PATH is required.")
+
+    matches = [
+        path
+        for path in DATA_DIR.iterdir()
+        if path.is_dir() and path.name.casefold() == target_name.casefold()
+    ] if DATA_DIR.is_dir() else []
+    if len(matches) != 1:
+        raise FileNotFoundError(
+            f"Dataset for client {client_name!r} was not found uniquely under {DATA_DIR}."
+        )
+    return matches[0]

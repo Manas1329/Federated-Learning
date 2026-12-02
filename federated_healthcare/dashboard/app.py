@@ -17,7 +17,7 @@ from pathlib import Path
 import sys
 # Add parent folder to python path so we can import src.paths
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from src.paths import RESULTS_DIR
+from src.paths import resolve_run_results_dir
 
 if run_mode == "Pure (FP32)":
     suffix = "a_pure"
@@ -25,7 +25,7 @@ elif run_mode == "Quantized (INT8)":
     suffix = "b_quantized"
 else:
     suffix = "c_dp"
-metrics_path = RESULTS_DIR / suffix / f"metrics_{suffix}.csv"
+metrics_path = resolve_run_results_dir(suffix) / f"metrics_{suffix}.csv"
 
 # Placeholder for real-time metric visualization
 chart_placeholder = st.empty()

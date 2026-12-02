@@ -26,9 +26,9 @@ import sys
 # Ensure 'src' package is importable regardless of where the script is run from
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from paths import RESULTS_DIR, PLOTS_DIR
+from paths import RESULTS_DIR, PLOTS_DIR, resolve_run_results_dir
 
-RESULTS_DIR_SUFFIX = RESULTS_DIR / SUFFIX
+RESULTS_DIR_SUFFIX = resolve_run_results_dir(SUFFIX)
 PLOTS_DIR_SUFFIX = PLOTS_DIR / SUFFIX
 PLOTS_DIR_SUFFIX.mkdir(parents=True, exist_ok=True)
 

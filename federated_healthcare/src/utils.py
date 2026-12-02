@@ -8,7 +8,7 @@ stratified train/validation/test subsets in memory.
 
 import sys
 from pathlib import Path
-from typing import Tuple, Dict, Any, Union
+from typing import Tuple, Any, Union
 import numpy as np
 import torch
 from torch.utils.data import DataLoader, Subset
@@ -29,12 +29,10 @@ def _stratified_split_indices(
     test_ratio: float,
     split_seed: int
 ) -> Tuple[list[int], list[int], list[int]]:
-    total_ratio = train_ratio + val_ratio + test_ratio
-    if total_ratio <= 0 or min(train_ratio, val_ratio, test_ratio) < 0:
-        raise ValueError("Dataset split ratios must be non-negative and have a positive sum.")
-
-    val_ratio /= total_ratio
-    test_ratio /= total_ratio
+    ratios = np.asarray([train_ratio, val_ratio, test_ratio], dtype=np.float64)
+    if not np.all(np.isfinite(ratios)) or np.any(ratios <= 0):
+        raise ValueError("Train, validation, and test ratios must be finite and positive.")
+    ratios /= ratios.sum()
     rng = np.random.RandomState(split_seed)
     train_indices: list[int] = []
     val_indices: list[int] = []
@@ -43,17 +41,35 @@ def _stratified_split_indices(
     target_array = np.asarray(targets)
     for class_id in sorted(set(targets)):
         class_indices = np.flatnonzero(target_array == class_id)
+        if len(class_indices) < 3:
+            raise ValueError(
+                f"Class {class_id} has {len(class_indices)} image(s); at least "
+                "three are required to populate train, validation, and test."
+            )
         rng.shuffle(class_indices)
 
-        val_count = int(round(len(class_indices) * val_ratio))
-        test_count = int(round(len(class_indices) * test_ratio))
-        if val_count + test_count >= len(class_indices):
-            test_count = max(0, len(class_indices) - val_count - 1)
-            val_count = min(val_count, max(0, len(class_indices) - test_count - 1))
+        counts = np.floor(len(class_indices) * ratios).astype(int)
+        remainder = len(class_indices) - int(counts.sum())
+        fractional = len(class_indices) * ratios - counts
+        for index in np.argsort(-fractional)[:remainder]:
+            counts[index] += 1
 
-        val_indices.extend(class_indices[:val_count].tolist())
-        test_indices.extend(class_indices[val_count:val_count + test_count].tolist())
-        train_indices.extend(class_indices[val_count + test_count:].tolist())
+        for empty_index in np.flatnonzero(counts == 0):
+            donor_index = int(np.argmax(counts))
+            if counts[donor_index] <= 1:
+                raise ValueError(
+                    f"Cannot stratify class {class_id} across all three partitions."
+                )
+            counts[donor_index] -= 1
+            counts[empty_index] += 1
+
+        train_count, val_count, test_count = (int(value) for value in counts)
+        if train_count + val_count + test_count != len(class_indices):
+            raise RuntimeError(f"Class {class_id} split counts do not cover the class.")
+
+        train_indices.extend(class_indices[:train_count].tolist())
+        val_indices.extend(class_indices[train_count:train_count + val_count].tolist())
+        test_indices.extend(class_indices[train_count + val_count:].tolist())
 
     return train_indices, val_indices, test_indices
 
@@ -91,6 +107,16 @@ def load_hospital_data(
             f"Hospital training folder not found: {train_path}. "
             "Expected data/<hospital>/train/NORMAL and PNEUMONIA."
         )
+    expected_classes = {"NORMAL", "PNEUMONIA"}
+    missing_classes = sorted(
+        class_name for class_name in expected_classes
+        if not (train_path / class_name).is_dir()
+    )
+    if missing_classes:
+        raise FileNotFoundError(
+            f"Missing class directory/directories for {data_path}: "
+            f"{', '.join(missing_classes)}"
+        )
 
     transform = transforms.Compose([
         transforms.Grayscale(num_output_channels=1),
@@ -98,6 +124,12 @@ def load_hospital_data(
         transforms.ToTensor(),
     ])
     dataset = ImageFolder(str(train_path), transform=transform)
+    expected_mapping = {"NORMAL": 0, "PNEUMONIA": 1}
+    if dataset.class_to_idx != expected_mapping:
+        raise ValueError(
+            f"Unexpected class mapping for {data_path}: {dataset.class_to_idx}; "
+            f"expected {expected_mapping}."
+        )
     if not dataset.samples:
         raise ValueError(f"No supported images found in hospital training folder: {train_path}")
 
@@ -108,11 +140,55 @@ def load_hospital_data(
         test_ratio=test_ratio,
         split_seed=split_seed
     )
+    partitions = (train_indices, val_indices, test_indices)
+    partition_sets = [set(indices) for indices in partitions]
+    if any(not indices for indices in partitions):
+        raise ValueError(f"At least one data partition is empty for hospital {data_path}.")
+    if (
+        partition_sets[0] & partition_sets[1]
+        or partition_sets[0] & partition_sets[2]
+        or partition_sets[1] & partition_sets[2]
+    ):
+        raise RuntimeError(f"Data partitions overlap for hospital {data_path}.")
+    if set.union(*partition_sets) != set(range(len(dataset))):
+        raise RuntimeError(f"Data partitions do not cover every image for {data_path}.")
+    if sum(map(len, partitions)) != len(dataset):
+        raise RuntimeError(f"Partition totals do not match the dataset size for {data_path}.")
+
+    class_names = ("NORMAL", "PNEUMONIA")
+    targets = np.asarray(dataset.targets)
+    total_counts = {
+        class_name: int(np.count_nonzero(targets == dataset.class_to_idx[class_name]))
+        for class_name in class_names
+    }
+    print(
+        f"[DataSplit] {data_path} | Total: NORMAL={total_counts['NORMAL']}, "
+        f"PNEUMONIA={total_counts['PNEUMONIA']}, samples={len(dataset)}"
+    )
+    for partition_name, indices in zip(("train", "validation", "test"), partitions):
+        counts = {
+            class_name: int(np.count_nonzero(targets[indices] == dataset.class_to_idx[class_name]))
+            for class_name in class_names
+        }
+        ratio = len(indices) / len(dataset)
+        print(
+            f"[DataSplit] {data_path.name} {partition_name}: "
+            f"NORMAL={counts['NORMAL']}, PNEUMONIA={counts['PNEUMONIA']}, "
+            f"samples={len(indices)}, ratio={ratio:.4f}"
+        )
+
     train_dataset = Subset(dataset, train_indices)
     val_dataset = Subset(dataset, val_indices)
     test_dataset = Subset(dataset, test_indices)
 
-    trainloader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True)
+    generator = torch.Generator()
+    generator.manual_seed(split_seed)
+    trainloader = DataLoader(
+        train_dataset,
+        batch_size=batch_size,
+        shuffle=True,
+        generator=generator
+    )
     valloader = DataLoader(val_dataset, batch_size=batch_size, shuffle=False)
     testloader = DataLoader(test_dataset, batch_size=batch_size, shuffle=False)
 

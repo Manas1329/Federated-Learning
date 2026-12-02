@@ -5,10 +5,10 @@ Run lifecycle, provenance logging, directory management, and artifact tracking
 for periodic retraining cycles in Federated Healthcare Learning.
 """
 
-import os
 import sys
 import json
 import subprocess
+import uuid
 from pathlib import Path
 from datetime import datetime
 from typing import Optional, Dict, Any
@@ -20,7 +20,7 @@ SRC_DIR = Path(__file__).resolve().parent
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
-from paths import RUNS_MODELS_DIR, RUNS_RESULTS_DIR, PROJECT_ROOT
+from paths import RESULTS_DIR, RUNS_MODELS_DIR, RUNS_RESULTS_DIR, PROJECT_ROOT
 
 
 def get_git_commit() -> str:
@@ -46,19 +46,27 @@ class RetrainingRunManager:
 
     def __init__(self, run_id: Optional[str] = None):
         if not run_id:
-            now_str = datetime.utcnow().strftime("%Y%m%d_%H%M%S")
-            run_id = f"run_{now_str}"
+            now_str = datetime.utcnow().strftime("%Y%m%d_%H%M%S_%f")
+            run_id = f"run_{now_str}_{uuid.uuid4().hex[:8]}"
+        if run_id in (".", "..") or Path(run_id).name != run_id:
+            raise ValueError(f"RUN_ID must be a single path component: {run_id!r}")
 
         self.run_id = run_id
         self.models_dir = RUNS_MODELS_DIR / self.run_id
         self.results_dir = RUNS_RESULTS_DIR / self.run_id
 
-        self.models_dir.mkdir(parents=True, exist_ok=True)
-        self.results_dir.mkdir(parents=True, exist_ok=True)
+        if self.models_dir.exists() or self.results_dir.exists():
+            raise FileExistsError(
+                f"Run ID {self.run_id!r} already has output; choose a new RUN_ID "
+                "to preserve previous checkpoints and results."
+            )
+        self.models_dir.mkdir(parents=True, exist_ok=False)
+        self.results_dir.mkdir(parents=True, exist_ok=False)
 
         self.initial_model_path = self.models_dir / "initial_model.pth"
         self.best_model_path = self.models_dir / "best_model.pth"
         self.final_model_path = self.models_dir / "final_model.pth"
+        self.final_selected_model_path = self.models_dir / "final_selected_model.pth"
         self.metadata_path = self.models_dir / "metadata.json"
 
         self.run_config_path = self.results_dir / "run_config.json"
@@ -95,6 +103,19 @@ class RetrainingRunManager:
             json.dump(config, f, indent=2)
         with open(self.metadata_path, "w", encoding="utf-8") as f:
             json.dump(self.metadata, f, indent=2)
+        if config.get("use_dp"):
+            suffix = "c_dp"
+        elif config.get("use_quantization", True):
+            suffix = "b_quantized"
+        else:
+            suffix = "a_pure"
+        pointer_dir = RESULTS_DIR / "active_runs"
+        pointer_dir.mkdir(parents=True, exist_ok=True)
+        pointer_path = pointer_dir / f"{suffix}.json"
+        temporary_path = pointer_dir / f".{suffix}.{self.run_id}.tmp"
+        with open(temporary_path, "w", encoding="utf-8") as f:
+            json.dump({"run_id": self.run_id}, f)
+        temporary_path.replace(pointer_path)
 
     def update_best(self, round_num: int, val_loss: float, val_acc: float):
         self.metadata["best_round"] = int(round_num)

@@ -233,6 +233,7 @@ _REPUTATION_PENALTY: Dict[str, float] = {
 
 _SRC_DIR  = os.path.dirname(os.path.abspath(__file__))
 _BASE_DIR = os.path.dirname(_SRC_DIR)
+from paths import resolve_run_results_dir
 
 
 def _get_results_dir() -> Tuple[str, str]:
@@ -240,7 +241,8 @@ def _get_results_dir() -> Tuple[str, str]:
     use_dp    = os.environ.get("USE_DP",           "0") == "1"
     use_quant = os.environ.get("USE_QUANTIZATION", "1") == "1"
     suffix    = "c_dp" if use_dp else ("b_quantized" if use_quant else "a_pure")
-    path      = os.path.join(_BASE_DIR, "dashboard", "results", suffix)
+    path      = str(resolve_run_results_dir(suffix))
+    os.makedirs(path, exist_ok=True)
     os.makedirs(path, exist_ok=True)
     return path, suffix
 

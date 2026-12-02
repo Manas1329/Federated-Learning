@@ -6,10 +6,11 @@ from datetime import datetime
 import flwr as fl
 import torch
 from collections import OrderedDict
-from typing import Any
-from model import ChestCNN, train, train_dp, test, evaluate_metrics
-from utils import load_hospital_data, load_partitions
+from typing import Any, Optional
+from model import ChestCNN, train, train_dp, evaluate_metrics
+from utils import load_hospital_data
 from device_utils import get_device
+from model_diagnostics import parameter_hash, parameter_update_statistics
 
 from quantization import (
     quantize_parameters,
@@ -41,7 +42,7 @@ for _cand in _candidates:
                         os.environ[k] = val.strip()
         break
 
-from paths import resolve_data_path, RESULTS_DIR
+from paths import RUNS_RESULTS_DIR, resolve_data_path
 
 # --------------------------------------------------
 # Configuration
@@ -65,6 +66,10 @@ DATA_PATH = resolve_data_path(
 )
 
 SERVER_ADDRESS = os.environ.get("SERVER_ADDRESS", "localhost:8080")
+SPLIT_SEED = int(os.environ.get("SPLIT_SEED", "42"))
+TRAIN_RATIO = float(os.environ.get("TRAIN_RATIO", "0.70"))
+VALIDATION_RATIO = float(os.environ.get("VALIDATION_RATIO", "0.15"))
+TEST_RATIO = float(os.environ.get("TEST_RATIO", "0.15"))
 
 USE_QUANTIZATION = os.environ.get("USE_QUANTIZATION", "1") == "1"
 
@@ -92,20 +97,59 @@ DP_DELTA = float(
         "1e-5"
     )
 )
+DP_ACCOUNTANT = os.environ.get("DP_ACCOUNTANT", "prv").strip().lower()
 
-# CSV file for recording experiments
-if "EXPERIMENT_NAME" in os.environ:
-    SUFFIX = os.environ["EXPERIMENT_NAME"]
-elif USE_DP:
-    SUFFIX = "c_dp"
-elif USE_QUANTIZATION:
-    SUFFIX = "b_quantized"
-else:
-    SUFFIX = "a_pure"
+if USE_DP and (
+    DP_NOISE_MULTIPLIER <= 0
+    or DP_MAX_GRAD_NORM <= 0
+    or not 0 < DP_DELTA < 1
+):
+    raise ValueError(
+        "DP training requires DP_NOISE_MULTIPLIER > 0, "
+        "DP_MAX_GRAD_NORM > 0, and 0 < DP_DELTA < 1."
+    )
 
-RESULTS_DIR_SUFFIX = RESULTS_DIR / SUFFIX
-RESULTS_DIR_SUFFIX.mkdir(parents=True, exist_ok=True)
-CSV_FILE = RESULTS_DIR_SUFFIX / f"{CLIENT_NAME}_{SUFFIX}.csv"
+CSV_FILE: Optional[Path] = None
+CSV_HEADER = [
+    "client", "round", "record_type", "epoch_time_sec", "training_time_sec",
+    "payload_size_bytes", "payload_size_mb", "quantized_payload_size_bytes",
+    "quantized_payload_size_mb", "compression_ratio", "payload_reduction_percent",
+    "accuracy", "loss", "device", "epsilon", "delta", "dp_noise_multiplier",
+    "dp_max_grad_norm", "evaluation_time_sec", "client_start_time",
+    "client_end_time", "client_wall_clock_time_sec", "global_model_hash_received",
+    "model_hash_before_training", "model_hash_after_training",
+    "local_update_l2_norm", "local_update_max_abs_difference",
+    "model_parameters_changed", "returned_parameters_hash", "dp_batch_count",
+    "dp_optimizer_steps", "dp_effective_batch_size", "dp_samples_seen",
+    "actual_normal", "actual_pneumonia", "predicted_normal", "predicted_pneumonia",
+]
+
+
+def _configure_run_output(config: dict) -> Path:
+    """Choose a run-scoped client CSV and create its header exactly once."""
+    run_id = config.get("run_id") or os.environ.get("RUN_ID")
+    if (
+        not isinstance(run_id, str)
+        or not run_id.strip()
+        or run_id in (".", "..")
+        or Path(run_id).name != run_id
+    ):
+        raise RuntimeError("The server did not provide a valid run_id for client output.")
+    client_results_dir = RUNS_RESULTS_DIR / run_id / "clients"
+    client_results_dir.mkdir(parents=True, exist_ok=True)
+    csv_path = client_results_dir / f"{CLIENT_NAME}.csv"
+    if not csv_path.exists():
+        with open(csv_path, "w", newline="", encoding="utf-8") as output:
+            csv.writer(output).writerow(CSV_HEADER)
+    return csv_path
+
+
+def _evaluation_loader_for(split: str):
+    if split == "validation":
+        return validationloader
+    if split == "test":
+        return testloader
+    raise ValueError(f"Unsupported evaluation split: {split}")
 
 
 # --------------------------------------------------
@@ -142,17 +186,23 @@ trainloader, validationloader, testloader = load_hospital_data(
     DATA_PATH,
     batch_size=BATCH_SIZE,
     return_val=True,
-    split_seed=int(os.environ.get("SPLIT_SEED", "42")),
-    train_ratio=float(os.environ.get("TRAIN_RATIO", "0.70")),
-    val_ratio=float(os.environ.get("VALIDATION_RATIO", "0.15")),
-    test_ratio=float(os.environ.get("TEST_RATIO", "0.15"))
+    split_seed=SPLIT_SEED,
+    train_ratio=TRAIN_RATIO,
+    val_ratio=VALIDATION_RATIO,
+    test_ratio=TEST_RATIO
 )
+
+global_private_net: torch.nn.Module = net
+global_privacy_engine: Optional[Any] = None
+global_dp_optimizer: Optional[torch.optim.Optimizer] = None
+global_dp_trainloader: Optional[Any] = None
+_DP_ACTIVE_RUN_ID: Optional[str] = None
 
 if USE_DP:
     from opacus import PrivacyEngine
     import torch.optim as optim
     
-    global_privacy_engine = PrivacyEngine()
+    global_privacy_engine = PrivacyEngine(accountant=DP_ACCOUNTANT)
     global_dp_optimizer = optim.Adam(net.parameters(), lr=float(os.environ.get("LEARNING_RATE", "0.001")))
     
     make_private_result = global_privacy_engine.make_private(
@@ -168,61 +218,14 @@ if USE_DP:
         global_private_net, global_dp_optimizer, global_dp_trainloader, _ = private_result
     else:
         global_private_net, global_dp_optimizer, global_dp_trainloader = private_result
-
-    # ============================================================
-    # MONKEY-PATCH OPACUS CONTRACT TO FIX DEVICE MISMATCH
-    # ============================================================
-    import opacus.optimizers.optimizer
-    if not hasattr(opacus.optimizers.optimizer, '_patched_contract'):
-        old_contract = opacus.optimizers.optimizer.contract
-        def new_contract(*args, **kwargs):
-            if len(args) >= 3:
-                a1, a2 = args[1], args[2]
-                if isinstance(a1, torch.Tensor) and isinstance(a2, torch.Tensor):
-                    if a1.device != a2.device:
-                        args = (args[0], a1.to(a2.device), a2) + args[3:]
-            return old_contract(*args, **kwargs)
-        setattr(opacus.optimizers.optimizer, "contract", new_contract)
-        setattr(opacus.optimizers.optimizer, "_patched_contract", True)
-
-
-# --------------------------------------------------
-# CSV Setup
-# --------------------------------------------------
+    if getattr(global_private_net, "_module", None) is not net:
+        raise RuntimeError(
+            "Opacus private model is not connected to the client model instance."
+        )
 
 # Wall-clock reference: when this client process started (used for concurrency benchmarking)
 _PROCESS_START_WALL = time.perf_counter()
 _PROCESS_START_ISO  = datetime.utcnow().isoformat() + "Z"
-
-if not os.path.exists(CSV_FILE):
-    with open(CSV_FILE, "w", newline="") as f:
-        writer = csv.writer(f)
-
-        writer.writerow([
-            "client",
-            "round",
-            "record_type",
-            "epoch_time_sec",
-            "training_time_sec",
-            "payload_size_bytes",
-            "payload_size_mb",
-            "quantized_payload_size_bytes",
-            "quantized_payload_size_mb",
-            "compression_ratio",
-            "payload_reduction_percent",
-            "accuracy",
-            "loss",
-            "device",
-            "epsilon",
-            "delta",
-            "dp_noise_multiplier",
-            "dp_max_grad_norm",
-            "evaluation_time_sec",
-            # Concurrency benchmarking columns
-            "client_start_time",
-            "client_end_time",
-            "client_wall_clock_time_sec"
-        ])
 
 
 # --------------------------------------------------
@@ -272,17 +275,116 @@ class HospitalClient(fl.client.NumPyClient):
     # --------------------------------------------------
 
     def fit(self, parameters, config):
-        global net
-        
+        global net, CSV_FILE, _DP_ACTIVE_RUN_ID
+        CSV_FILE = _configure_run_output(config)
+        run_id = str(config.get("run_id"))
+        experiment_id = str(config.get("experiment_id", run_id))
+        training_mode = str(config.get("training_mode", "warm_start")).lower()
+        split_seed = int(config.get("split_seed", os.environ.get("SPLIT_SEED", "42")))
+        if split_seed != SPLIT_SEED:
+            raise RuntimeError(
+                f"Dataset split mismatch for split_seed: server={split_seed}, "
+                f"client={SPLIT_SEED}."
+            )
+        split_config = {
+            "train_ratio": TRAIN_RATIO,
+            "validation_ratio": VALIDATION_RATIO,
+            "test_ratio": TEST_RATIO,
+        }
+        for key, local_ratio in split_config.items():
+            server_ratio = config.get(key, local_ratio)
+            if not isinstance(server_ratio, (int, float)) or float(server_ratio) != local_ratio:
+                raise RuntimeError(
+                    f"Dataset split mismatch for {key}: server={server_ratio}, "
+                    f"client={local_ratio}."
+                )
+        if USE_DP:
+            if _DP_ACTIVE_RUN_ID is None:
+                _DP_ACTIVE_RUN_ID = run_id
+                print(
+                    f"[{CLIENT_NAME}] DP accountant: NEW for experiment {run_id}; "
+                    "cumulative across local fits"
+                )
+            elif _DP_ACTIVE_RUN_ID != run_id:
+                raise RuntimeError(
+                    "A client process cannot reuse its Opacus accountant for a new "
+                    "experiment. Restart this client process."
+                )
+        if bool(config.get("use_dp", USE_DP)) != USE_DP:
+            raise RuntimeError(
+                f"DP configuration mismatch for {CLIENT_NAME}: server use_dp="
+                f"{config.get('use_dp')}, client USE_DP={USE_DP}."
+            )
+        if bool(config.get("use_quantization", USE_QUANTIZATION)) != USE_QUANTIZATION:
+            raise RuntimeError(
+                f"Quantization configuration mismatch for {CLIENT_NAME}: server "
+                f"use_quantization={config.get('use_quantization')}, "
+                f"client USE_QUANTIZATION={USE_QUANTIZATION}."
+            )
+        if USE_DP:
+            expected_dp_values = {
+                "dp_noise_multiplier": DP_NOISE_MULTIPLIER,
+                "dp_max_grad_norm": DP_MAX_GRAD_NORM,
+                "dp_delta": DP_DELTA,
+                "dp_accountant": DP_ACCOUNTANT,
+            }
+            for key, local_value in expected_dp_values.items():
+                server_value = config.get(key, local_value)
+                if isinstance(local_value, float):
+                    matches = (
+                        isinstance(server_value, (int, float))
+                        and float(server_value) == local_value
+                    )
+                else:
+                    matches = str(server_value).lower() == local_value
+                if not matches:
+                    raise RuntimeError(
+                        f"DP configuration mismatch for {key}: server={server_value}, "
+                        f"client={local_value}."
+                    )
+        configured_batch_size = int(config.get("batch_size", -1))
+        if configured_batch_size > 0 and configured_batch_size != BATCH_SIZE:
+            raise RuntimeError(
+                f"Batch-size mismatch: server={configured_batch_size}, client={BATCH_SIZE}."
+            )
+
+        received_model_hash = parameter_hash(parameters)
         self.set_parameters(parameters)
+        model_hash_before_training = parameter_hash(net.state_dict())
+        if received_model_hash != model_hash_before_training:
+            raise RuntimeError("Client model parameters differ from the server payload.")
+        initial_local_state = {
+            name: value.detach().clone()
+            for name, value in net.state_dict().items()
+        }
         net.to(device)
         if USE_DP:
+            if (
+                global_dp_optimizer is None
+                or global_dp_trainloader is None
+                or global_privacy_engine is None
+            ):
+                raise RuntimeError("DP training objects were not initialized.")
             global_private_net.to(device)
+            private_module = getattr(global_private_net, "_module", None)
+            if not isinstance(private_module, torch.nn.Module) or private_module is not net:
+                raise RuntimeError(
+                    "Global parameters were loaded into a model not connected to "
+                    "the Opacus private model."
+                )
+            if parameter_hash(private_module.state_dict()) != model_hash_before_training:
+                raise RuntimeError(
+                    "Opacus private model does not contain the received global parameters."
+                )
 
         # ============================================================
         # GET ROUND NUMBER
         # ============================================================
         round_number = config.get("server_round", 0)
+        print(f"[{CLIENT_NAME}] Experiment ID: {experiment_id}")
+        print(f"[{CLIENT_NAME}] Training mode: {training_mode.upper()}")
+        print(f"[{CLIENT_NAME}] Dataset split seed: {split_seed}")
+        print(f"[{CLIENT_NAME}] Global model hash received: {received_model_hash}")
 
         # [EXPERIMENT-ONLY] Simulate exact network dropout at specific round
         if _is_experiment_enabled("NETWORK_DROPOUT_ROUND"):
@@ -308,10 +410,16 @@ class HospitalClient(fl.client.NumPyClient):
         # ============================================================
         # TRAINING CONFIGURATION
         # ============================================================
-        NUM_EPOCHS = int(os.environ.get("LOCAL_EPOCHS", "2"))
-        LEARNING_RATE = float(os.environ.get("LEARNING_RATE", "0.001"))
+        NUM_EPOCHS = int(config.get("local_epochs", os.environ.get("LOCAL_EPOCHS", "2")))
+        LEARNING_RATE = float(config.get("learning_rate", os.environ.get("LEARNING_RATE", "0.001")))
         epoch_times = []
         epsilon = None
+        dp_training_stats = {
+            "batches": 0,
+            "optimizer_steps": 0,
+            "effective_batch_size": 0.0,
+            "samples_seen": 0,
+        }
         
         # --- DACM: Read Recovery Weight from Server ---
         pneumonia_weight = float(config.get("pneumonia_weight", 1.0))
@@ -329,32 +437,60 @@ class HospitalClient(fl.client.NumPyClient):
             print(f"[{CLIENT_NAME}] Noise Multiplier: {DP_NOISE_MULTIPLIER}")
             print(f"[{CLIENT_NAME}] Max Gradient Norm: {DP_MAX_GRAD_NORM}")
             print(f"[{CLIENT_NAME}] Delta: {DP_DELTA}")
+            print(f"[{CLIENT_NAME}] Privacy accountant: {DP_ACCOUNTANT}")
+            print(f"[{CLIENT_NAME}] Local epochs: {NUM_EPOCHS}")
+            if (
+                global_dp_optimizer is None
+                or global_dp_trainloader is None
+                or global_privacy_engine is None
+            ):
+                raise RuntimeError("DP training objects were not initialized.")
+            dp_optimizer = global_dp_optimizer
+            dp_trainloader = global_dp_trainloader
+            privacy_engine = global_privacy_engine
+            print(f"[{CLIENT_NAME}] Configured batch size: {BATCH_SIZE}")
+            print(f"[{CLIENT_NAME}] Batches per private epoch: {len(dp_trainloader)}")
+
+            # Match the non-DP policy: fresh Adam moments for every federated fit.
+            # This leaves Opacus hooks and the cumulative privacy accountant intact.
+            dp_optimizer.state.clear()
+            print(f"[{CLIENT_NAME}] Previous optimizer state loaded: NO; state reset for this fit")
 
             epoch_start = time.perf_counter()
 
-            epsilon = train_dp(
+            dp_training_stats = train_dp(
                 private_net=global_private_net,
-                optimizer=global_dp_optimizer,
-                trainloader=global_dp_trainloader,
-                privacy_engine=global_privacy_engine,
+                optimizer=dp_optimizer,
+                trainloader=dp_trainloader,
+                privacy_engine=privacy_engine,
                 epochs=NUM_EPOCHS,
                 delta=DP_DELTA,
                 class_weight=pneumonia_weight,  # Passed DACM weight
                 device=device
             )
+            epsilon = float(dp_training_stats["epsilon"])
 
             epoch_end = time.perf_counter()
             epoch_time = (epoch_end - epoch_start)
             epoch_times.append(epoch_time)
 
             print(f"[{CLIENT_NAME}] DP Training: {NUM_EPOCHS} epochs | {epoch_time:.2f} sec")
-            print(f"[{CLIENT_NAME}] Privacy Budget: epsilon={epsilon:.4f}, delta={DP_DELTA}")
+            print(
+                f"[{CLIENT_NAME}] DP batches={dp_training_stats['batches']}, "
+                f"optimizer_steps={dp_training_stats['optimizer_steps']}, "
+                f"effective_batch_size={dp_training_stats['effective_batch_size']:.2f}, "
+                f"samples={dp_training_stats['samples_seen']}"
+            )
+            print(
+                f"[{CLIENT_NAME}] Cumulative privacy expenditure: "
+                f"epsilon={epsilon:.6f}, delta={DP_DELTA}"
+            )
 
         # ============================================================
         # NORMAL TRAINING
         # ============================================================
         else:
-            # Create optimizer once per fit operation, reuse across local epochs
+            # Reset optimizer state at every fit to match the DP client policy.
             optimizer = torch.optim.Adam(net.parameters(), lr=LEARNING_RATE)
             for epoch in range(NUM_EPOCHS):
                 epoch_start = time.perf_counter()
@@ -373,6 +509,17 @@ class HospitalClient(fl.client.NumPyClient):
                 epoch_times.append(epoch_time)
 
                 print(f"[{CLIENT_NAME}] Epoch {epoch + 1}/{NUM_EPOCHS}: {epoch_time:.2f} sec")
+
+        model_hash_after_training = parameter_hash(net.state_dict())
+        update_l2_norm, update_max_abs, parameters_changed = parameter_update_statistics(
+            initial_local_state,
+            net.state_dict(),
+        )
+        print(
+            f"[{CLIENT_NAME}] Local update: changed={parameters_changed}, "
+            f"L2={update_l2_norm:.8g}, max_abs={update_max_abs:.8g}, "
+            f"before={model_hash_before_training}, after={model_hash_after_training}"
+        )
 
         # ============================================================
         # TOTAL TRAINING TIME
@@ -441,6 +588,12 @@ class HospitalClient(fl.client.NumPyClient):
             quantized_payload_mb = original_payload_mb
             compression_ratio = 1.0
             reduction_percent = 0.0
+        returned_parameters = (
+            quantized_parameters
+            if client_use_quant
+            else fp32_parameters
+        )
+        returned_parameters_hash = parameter_hash(returned_parameters)
 
         # ============================================================
         # PRINT RESULTS
@@ -461,10 +614,12 @@ class HospitalClient(fl.client.NumPyClient):
         # ============================================================
         # SAVE TRAINING RECORD
         # ============================================================
-        with open(CSV_FILE, "a", newline="") as f:
+        if CSV_FILE is None:
+            raise RuntimeError("Run-scoped client output was not initialized.")
+        with open(CSV_FILE, "a", newline="", encoding="utf-8") as f:
             writer = csv.writer(f)
-            for i, epoch_time in enumerate(epoch_times):
-                writer.writerow([
+            for epoch_time in epoch_times:
+                row = [
                     CLIENT_NAME,                                # client
                     round_number,                               # round
                     "training",                                 # record_type
@@ -487,16 +642,22 @@ class HospitalClient(fl.client.NumPyClient):
                     fit_start_iso,                              # client_start_time
                     fit_end_iso,                                # client_end_time
                     round(client_wall_clock_time, 4)            # client_wall_clock_time_sec
+                ]
+                row.extend([
+                    received_model_hash,
+                    model_hash_before_training,
+                    model_hash_after_training,
+                    update_l2_norm,
+                    update_max_abs,
+                    parameters_changed,
+                    returned_parameters_hash,
+                    dp_training_stats["batches"],
+                    dp_training_stats["optimizer_steps"],
+                    dp_training_stats["effective_batch_size"],
+                    dp_training_stats["samples_seen"],
+                    "", "", "", "",
                 ])
-
-        # ============================================================
-        # PARAMETERS TO SEND TO SERVER
-        # ============================================================
-        returned_parameters = (
-            quantized_parameters
-            if client_use_quant
-            else fp32_parameters
-        )
+                writer.writerow(row)
 
         # ============================================================
         # RETURN TO FLOWER SERVER
@@ -526,6 +687,17 @@ class HospitalClient(fl.client.NumPyClient):
                 "delta": float(DP_DELTA) if USE_DP else -1.0,
                 "dp_noise_multiplier": float(DP_NOISE_MULTIPLIER) if USE_DP else 0.0,
                 "dp_max_grad_norm": float(DP_MAX_GRAD_NORM) if USE_DP else 0.0,
+                "global_model_hash_received": received_model_hash,
+                "model_hash_before_training": model_hash_before_training,
+                "model_hash_after_training": model_hash_after_training,
+                "local_update_l2_norm": float(update_l2_norm),
+                "local_update_max_abs_difference": float(update_max_abs),
+                "model_parameters_changed": bool(parameters_changed),
+                "returned_parameters_hash": returned_parameters_hash,
+                "dp_batch_count": int(dp_training_stats["batches"]),
+                "dp_optimizer_steps": int(dp_training_stats["optimizer_steps"]),
+                "dp_effective_batch_size": float(dp_training_stats["effective_batch_size"]),
+                "dp_samples_seen": int(dp_training_stats["samples_seen"]),
                 
                 # ---> DACM METADATA <---
                 "normal_count": float(normal_count),
@@ -538,19 +710,30 @@ class HospitalClient(fl.client.NumPyClient):
     # --------------------------------------------------
 
     def evaluate(self, parameters, config):
+        global CSV_FILE
+        CSV_FILE = _configure_run_output(config)
         self.set_parameters(parameters)
         round_number = config.get("server_round", 0)
-        evaluation_split = config.get("evaluation_split", "validation")
+        evaluation_split_value = config.get("evaluation_split", "validation")
+        if not isinstance(evaluation_split_value, str):
+            raise TypeError("evaluation_split must be a string.")
+        evaluation_split = evaluation_split_value
         evaluation_mode = config.get("evaluation_mode", "validation")
         evaluation_start = time.perf_counter()
 
-        evaluation_loader = testloader if evaluation_split == "test" else validationloader
+        evaluation_loader = _evaluation_loader_for(evaluation_split)
         metrics = evaluate_metrics(net, evaluation_loader, device=device)
         loss = metrics["loss"]
         accuracy = metrics["accuracy"]
         f1 = metrics["f1"]
         precision = metrics["precision"]
         recall = metrics["recall"]
+        if metrics["tp"] + metrics["tn"] + metrics["fp"] + metrics["fn"] != metrics["total"]:
+            raise RuntimeError("Evaluation confusion matrix does not match sample count.")
+        if metrics["actual_normal"] == 0 or metrics["actual_pneumonia"] == 0:
+            print(f"[{CLIENT_NAME}] WARNING: {evaluation_split} partition is missing a class.")
+        if metrics["predicted_normal"] == 0 or metrics["predicted_pneumonia"] == 0:
+            print(f"[{CLIENT_NAME}] WARNING: model predicts only one class on {evaluation_split}.")
 
         evaluation_time = (time.perf_counter() - evaluation_start)
 
@@ -566,9 +749,11 @@ class HospitalClient(fl.client.NumPyClient):
         )
 
         # Save evaluation result
-        with open(CSV_FILE, "a", newline="") as f:
+        if CSV_FILE is None:
+            raise RuntimeError("Run-scoped client output was not initialized.")
+        with open(CSV_FILE, "a", newline="", encoding="utf-8") as f:
             writer = csv.writer(f)
-            writer.writerow([
+            row = [
                 CLIENT_NAME,            # client
                 round_number,           # round
                 "evaluation",           # record_type
@@ -588,7 +773,17 @@ class HospitalClient(fl.client.NumPyClient):
                 "",                     # dp_noise_multiplier
                 "",                     # dp_max_grad_norm
                 float(evaluation_time)  # evaluation_time_sec
-            ])
+            ]
+            row.extend(
+                [""] * (len(CSV_HEADER) - len(row) - 4)
+                + [
+                    metrics["actual_normal"],
+                    metrics["actual_pneumonia"],
+                    metrics["predicted_normal"],
+                    metrics["predicted_pneumonia"],
+                ]
+            )
+            writer.writerow(row)
 
         return (
             float(loss),
@@ -609,6 +804,10 @@ class HospitalClient(fl.client.NumPyClient):
                 "fp":               int(metrics["fp"]),
                 "fn":               int(metrics["fn"]),
                 "loss_sum":         float(metrics["loss_sum"]),
+                "actual_normal":    int(metrics["actual_normal"]),
+                "actual_pneumonia": int(metrics["actual_pneumonia"]),
+                "predicted_normal": int(metrics["predicted_normal"]),
+                "predicted_pneumonia": int(metrics["predicted_pneumonia"]),
                 "evaluation_split": str(evaluation_split)
             }
         )

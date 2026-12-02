@@ -47,9 +47,10 @@ from flwr.common import (
     Scalar,
 )
 
-from paths import RESULTS_DIR, MODELS_DIR, APPROVED_MODELS_DIR
-from model import ChestCNN
+from paths import RESULTS_DIR, MODELS_DIR, APPROVED_MODELS_DIR, RUNS_MODELS_DIR
+from model import ChestCNN, pooled_binary_metrics
 from device_utils import get_device
+from model_diagnostics import parameter_hash, parameter_update_statistics
 from quantization import dequantize_parameters
 from checkpoint_manager import (
     verify_checkpoint,
@@ -75,8 +76,22 @@ USE_DP = os.environ.get("USE_DP", "0") == "1"
 USE_QUANTIZATION = os.environ.get("USE_QUANTIZATION", "1") == "1"
 TOTAL_ROUNDS = int(os.environ.get("NUM_ROUNDS", "10"))
 TRAINING_MODE = os.environ.get("TRAINING_MODE", "warm_start").strip().lower()
+if TRAINING_MODE not in ("fresh", "warm_start"):
+    raise ValueError("TRAINING_MODE must be 'fresh' or 'warm_start'.")
 ALLOW_RANDOM_FALLBACK = os.environ.get("ALLOW_RANDOM_FALLBACK", "0").strip() in ("1", "true")
 INIT_MODEL_PATH_ENV = os.environ.get("INIT_MODEL_PATH", "").strip()
+SPLIT_SEED = int(os.environ.get("SPLIT_SEED", "42"))
+TRAIN_RATIO = float(os.environ.get("TRAIN_RATIO", "0.70"))
+VALIDATION_RATIO = float(os.environ.get("VALIDATION_RATIO", "0.15"))
+TEST_RATIO = float(os.environ.get("TEST_RATIO", "0.15"))
+EXPERIMENT_SEED = int(os.environ.get("EXPERIMENT_SEED", str(SPLIT_SEED)))
+DP_NOISE_MULTIPLIER = float(os.environ.get("DP_NOISE_MULTIPLIER", "1.0"))
+DP_MAX_GRAD_NORM = float(os.environ.get("DP_MAX_GRAD_NORM", "1.0"))
+DP_DELTA = float(os.environ.get("DP_DELTA", "1e-5"))
+DP_ACCOUNTANT = os.environ.get("DP_ACCOUNTANT", "prv").strip().lower()
+LOCAL_EPOCHS = int(os.environ.get("LOCAL_EPOCHS", "2"))
+LEARNING_RATE = float(os.environ.get("LEARNING_RATE", "0.001"))
+BATCH_SIZE = int(os.environ["BATCH_SIZE"]) if "BATCH_SIZE" in os.environ else None
 
 EARLY_STOPPING_ENABLED = os.environ.get("EARLY_STOPPING_ENABLED", "1").strip() in ("1", "true")
 EARLY_STOPPING_PATIENCE = int(os.environ.get("EARLY_STOPPING_PATIENCE", "5"))
@@ -95,19 +110,23 @@ else:
 RESULTS_DIR_SUFFIX = RESULTS_DIR / SUFFIX
 RESULTS_DIR_SUFFIX.mkdir(parents=True, exist_ok=True)
 
-METRICS_FILE = RESULTS_DIR_SUFFIX / f"metrics_{SUFFIX}.csv"
-ROUND_METRICS_FILE = RESULTS_DIR_SUFFIX / f"round_metrics_{SUFFIX}.csv"
 MODEL_DIR = MODELS_DIR
 MODEL_PATH = MODEL_DIR / f"global_model_{SUFFIX}.pth"
 
 # Initialize Run Manager (Non-destructive: does not delete historical metrics)
 RUN_ID = os.environ.get("RUN_ID", None)
-run_manager = RetrainingRunManager(run_id=RUN_ID)
+run_manager: RetrainingRunManager
+METRICS_FILE = RESULTS_DIR_SUFFIX / f"metrics_{SUFFIX}.csv"
+ROUND_METRICS_FILE = RESULTS_DIR_SUFFIX / f"round_metrics_{SUFFIX}.csv"
 
 device = get_device()
-print(f"[Server] Active Run ID: {run_manager.run_id}")
 print(f"[Server] Central device: {device}")
 print(f"[Server] Training mode: {TRAINING_MODE} (ALLOW_RANDOM_FALLBACK={ALLOW_RANDOM_FALLBACK})")
+print(f"[Server] Dataset split seed: {SPLIT_SEED}")
+print(
+    f"[Server] DP configuration: enabled={USE_DP}, noise_multiplier="
+    f"{DP_NOISE_MULTIPLIER}, max_grad_norm={DP_MAX_GRAD_NORM}, delta={DP_DELTA}"
+)
 
 round_start_times = {}
 
@@ -127,11 +146,72 @@ def setup_initial_model(
     In warm-start mode, strictly verifies checkpoint integrity and parameters.
     Saves initial_model.pth to the run models directory.
     """
-    model = ChestCNN().to(target_device)
     parent_model_id = None
     parent_run_id = None
+    historical_hashes: Dict[str, str] = {}
 
-    if training_mode == "warm_start":
+    if training_mode == "fresh":
+        seed = int(os.environ.get("EXPERIMENT_SEED", os.environ.get("SPLIT_SEED", "42")))
+        torch.manual_seed(seed)
+        if torch.cuda.is_available():
+            torch.cuda.manual_seed_all(seed)
+        model = ChestCNN().to(target_device)
+        candidate_paths = {
+            Path(init_path_str).resolve() if init_path_str else None,
+            (APPROVED_MODELS_DIR / "global_model.pth").resolve(),
+            (APPROVED_MODELS_DIR / "previous_global_model.pth").resolve(),
+            MODEL_PATH.resolve(),
+        }
+        prior_run_checkpoints = [
+            path
+            for pattern in (
+                "*/best_model.pth",
+                "*/final_model.pth",
+                "*/final_selected_model.pth",
+            )
+            for path in RUNS_MODELS_DIR.glob(pattern)
+            if path.is_file()
+        ]
+        if prior_run_checkpoints:
+            candidate_paths.add(
+                max(prior_run_checkpoints, key=lambda path: path.stat().st_mtime).resolve()
+            )
+        for candidate in sorted(
+            (path for path in candidate_paths if path is not None and path.is_file()),
+            key=str,
+        ):
+            is_valid, message, previous_state, _ = verify_checkpoint(
+                candidate,
+                expected_model=model,
+                allow_random_fallback=True,
+            )
+            if not is_valid:
+                print(
+                    f"[FRESH_INIT] Historical checkpoint comparison skipped: "
+                    f"{candidate} ({message})"
+                )
+                continue
+            previous_hash = parameter_hash(previous_state)
+            historical_hashes[str(candidate)] = previous_hash
+            if previous_hash == parameter_hash(model.state_dict()):
+                raise RuntimeError(
+                    f"Fresh random initialization matches historical checkpoint "
+                    f"{candidate}; choose a different EXPERIMENT_SEED."
+                )
+        print("[Server] Training mode: FRESH")
+        print("[Server] Model initialization: RANDOM")
+        print("[Server] Checkpoint loaded for initialization: NO")
+        print("[Server] Previous optimizer state loaded: NO")
+        print("[Server] DP accountant: NEW per client process")
+        print(f"[Server] Experiment ID: {manager.run_id}")
+        print(f"[Server] Dataset split seed: {os.environ.get('SPLIT_SEED', '42')}")
+        print(
+            f"[Server] DP configuration: enabled={USE_DP}, "
+            f"noise_multiplier={DP_NOISE_MULTIPLIER}, "
+            f"max_grad_norm={DP_MAX_GRAD_NORM}, delta={DP_DELTA}"
+        )
+    elif training_mode == "warm_start":
+        model = ChestCNN().to(target_device)
         candidate_path = None
         if init_path_str:
             candidate_path = Path(init_path_str)
@@ -172,15 +252,10 @@ def setup_initial_model(
             if parent_run_id:
                 print(f"[WARM_START] Linked parent run ID: {parent_run_id}")
 
-    if training_mode == "fresh":
-        seed = int(os.environ.get("SPLIT_SEED", "42"))
-        torch.manual_seed(seed)
-        model = ChestCNN().to(target_device)
-        print(f"[FRESH_INIT] ChestCNN initialized with seed {seed}")
-
     # Convert model parameters for Flower
     ndarrays = [v.cpu().numpy() for v in model.state_dict().values()]
     initial_params = ndarrays_to_parameters(ndarrays)
+    initial_model_hash = parameter_hash(model.state_dict())
 
     # Save initial_model.pth atomically
     init_meta = {
@@ -188,10 +263,15 @@ def setup_initial_model(
         "training_mode": training_mode,
         "parent_model_id": parent_model_id,
         "parent_run_id": parent_run_id,
+        "parent_checkpoint_identifier": parent_model_id,
+        "experiment_seed": int(os.environ.get("EXPERIMENT_SEED", os.environ.get("SPLIT_SEED", "42"))),
+        "model_hash": initial_model_hash,
+        "historical_checkpoint_hashes": historical_hashes,
         "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ")
     }
     save_checkpoint_atomic(model.state_dict(), manager.initial_model_path, metadata=init_meta)
     print(f"[Server] Saved initial model checkpoint: {manager.initial_model_path}")
+    print(f"[Server] Initial model hash: {initial_model_hash}")
 
     return model, initial_params, parent_model_id, parent_run_id
 
@@ -275,7 +355,9 @@ class SaveModelStrategy(fl.server.strategy.FedAvg):
         self.best_parameters: Optional[fl.common.Parameters] = None
         self.baseline_test_metrics: Optional[Dict[str, Any]] = None
         self.final_test_metrics: Optional[Dict[str, Any]] = None
+        self.selected_checkpoint_metadata: Optional[Dict[str, Any]] = None
         kwargs["on_evaluate_config_fn"] = self._evaluation_config
+        self._global_parameters = kwargs.get("initial_parameters")
         super().__init__(*args, **kwargs)
         self.run_manager = run_manager_inst
         self.total_rounds = total_rounds
@@ -310,7 +392,63 @@ class SaveModelStrategy(fl.server.strategy.FedAvg):
         return {
             "evaluation_split": self.evaluation_split,
             "evaluation_mode": self.evaluation_mode,
+            "run_id": self.run_manager.run_id,
         }
+
+    def load_selected_checkpoint_parameters(self) -> fl.common.Parameters:
+        """Load and validate the run's best-validation checkpoint for final testing."""
+        checkpoint_path = self.run_manager.best_model_path
+        if not checkpoint_path.is_file():
+            raise FileNotFoundError(
+                f"No best-validation checkpoint exists for run {self.run_manager.run_id}."
+            )
+        state_dict, metadata = load_raw_state_dict(checkpoint_path, map_location="cpu")
+        if metadata.get("run_id") != self.run_manager.run_id:
+            raise ValueError(
+                f"Selected checkpoint run_id mismatch: expected "
+                f"{self.run_manager.run_id}, got {metadata.get('run_id')}."
+            )
+        model = ChestCNN()
+        model.load_state_dict(state_dict, strict=True)
+        actual_hash = parameter_hash(model.state_dict())
+        expected_hash = metadata.get("model_hash")
+        if expected_hash and actual_hash != expected_hash:
+            raise ValueError("Selected checkpoint parameter hash does not match metadata.")
+        self.selected_checkpoint_metadata = metadata
+        selected_parameters = ndarrays_to_parameters([
+            value.detach().cpu().numpy()
+            for value in model.state_dict().values()
+        ])
+        self.best_parameters = selected_parameters
+        print(
+            f"[CHECKPOINT] Loaded selected checkpoint for final test: {checkpoint_path} "
+            f"(round={metadata.get('round')}, hash={actual_hash})"
+        )
+        return selected_parameters
+
+    def save_final_selected_checkpoint(
+        self,
+        final_test_metrics: Dict[str, Any],
+    ) -> Path:
+        """Persist the exact validation-selected weights and their final test metrics."""
+        if self.selected_checkpoint_metadata is None:
+            raise RuntimeError("The selected validation checkpoint was not loaded.")
+        state_dict, metadata = load_raw_state_dict(
+            self.run_manager.best_model_path,
+            map_location="cpu",
+        )
+        metadata = dict(metadata)
+        metadata.update({
+            "checkpoint_role": "final_selected",
+            "final_test_metrics": final_test_metrics,
+            "selected_checkpoint_hash": parameter_hash(state_dict),
+        })
+        save_checkpoint_atomic(
+            state_dict,
+            self.run_manager.final_selected_model_path,
+            metadata=metadata,
+        )
+        return self.run_manager.final_selected_model_path
 
     def _refresh_exclusion(self) -> None:
         self.excluded_cids = _get_excluded_cids(self.excluded_names)
@@ -359,6 +497,22 @@ class SaveModelStrategy(fl.server.strategy.FedAvg):
         base_config = {
             "server_round": server_round,
             "use_quantization": bool(USE_QUANTIZATION),
+            "use_dp": bool(USE_DP),
+            "run_id": self.run_manager.run_id,
+            "experiment_id": self.run_manager.run_id,
+            "training_mode": TRAINING_MODE,
+            "split_seed": SPLIT_SEED,
+            "train_ratio": TRAIN_RATIO,
+            "validation_ratio": VALIDATION_RATIO,
+            "test_ratio": TEST_RATIO,
+            "experiment_seed": EXPERIMENT_SEED,
+            "dp_noise_multiplier": DP_NOISE_MULTIPLIER,
+            "dp_max_grad_norm": DP_MAX_GRAD_NORM,
+            "dp_delta": DP_DELTA,
+            "dp_accountant": DP_ACCOUNTANT,
+            "local_epochs": LOCAL_EPOCHS,
+            "learning_rate": LEARNING_RATE,
+            "batch_size": BATCH_SIZE if BATCH_SIZE is not None else -1,
         }
 
         dacm_weight = getattr(self, 'dacm_recovery_weight', getattr(self, 'dacu_recovery_weight', 1.0))
@@ -395,7 +549,14 @@ class SaveModelStrategy(fl.server.strategy.FedAvg):
                     except Exception:
                         pass
 
-        config: Dict[str, Scalar] = {"server_round": server_round}
+        config: Dict[str, Scalar] = {
+            "server_round": server_round,
+            "run_id": self.run_manager.run_id,
+            "training_mode": TRAINING_MODE,
+            "use_dp": USE_DP,
+            "split_seed": SPLIT_SEED,
+            **self._evaluation_config(server_round),
+        }
         evaluate_ins = fl.common.EvaluateIns(parameters, config)
         available_clients = client_manager.num_available()
         sample_size = min(self.min_evaluate_clients, available_clients)
@@ -412,10 +573,27 @@ class SaveModelStrategy(fl.server.strategy.FedAvg):
 
     def aggregate_fit(self, server_round, results, failures):
         aggregation_start = time.perf_counter()
+        before_parameters = self._global_parameters
+        before_arrays = (
+            parameters_to_ndarrays(before_parameters)
+            if before_parameters is not None
+            else []
+        )
+        before_hash = parameter_hash(before_arrays) if before_arrays else ""
         dequantized_results = []
 
         for client_proxy, fit_res in results:
             try:
+                print(
+                    f"[Server] Client {fit_res.metrics.get('client_name', client_proxy.cid)} "
+                    f"round {server_round}: received="
+                    f"{fit_res.metrics.get('global_model_hash_received', 'missing')}, "
+                    f"before={fit_res.metrics.get('model_hash_before_training', 'missing')}, "
+                    f"after={fit_res.metrics.get('model_hash_after_training', 'missing')}, "
+                    f"update_l2={fit_res.metrics.get('local_update_l2_norm', 'missing')}, "
+                    f"changed={fit_res.metrics.get('model_parameters_changed', 'missing')}, "
+                    f"returned={fit_res.metrics.get('returned_parameters_hash', 'missing')}"
+                )
                 raw_params = parameters_to_ndarrays(fit_res.parameters)
                 client_metric_quant = fit_res.metrics.get("is_quantized", None)
 
@@ -514,6 +692,31 @@ class SaveModelStrategy(fl.server.strategy.FedAvg):
             accepted_results,
             failures,
         )
+        if aggregated_parameters is not None:
+            after_arrays = parameters_to_ndarrays(aggregated_parameters)
+            after_hash = parameter_hash(after_arrays)
+            before_map = {str(index): value for index, value in enumerate(before_arrays)}
+            after_map = {str(index): value for index, value in enumerate(after_arrays)}
+            update_l2, update_max_abs, global_changed = parameter_update_statistics(
+                before_map,
+                after_map,
+            ) if before_arrays else (0.0, 0.0, True)
+            self._global_parameters = aggregated_parameters
+            if aggregated_metrics is None:
+                aggregated_metrics = {}
+            aggregated_metrics.update({
+                "global_model_hash_before_aggregation": before_hash,
+                "global_model_hash_after_aggregation": after_hash,
+                "aggregated_update_l2_norm": float(update_l2),
+                "aggregated_update_max_abs_difference": float(update_max_abs),
+                "global_model_changed": bool(global_changed),
+            })
+            print(
+                f"[Server] Round {server_round} aggregation: "
+                f"changed={global_changed}, update_l2={update_l2:.8g}, "
+                f"update_max_abs={update_max_abs:.8g}, before={before_hash}, "
+                f"after={after_hash}"
+            )
 
         aggregation_time = (time.perf_counter() - aggregation_start)
         successful_clients = len(dequantized_results)
@@ -589,17 +792,42 @@ class SaveModelStrategy(fl.server.strategy.FedAvg):
             for num_examples, m in metrics_list
         )
 
-        weighted_accuracy = (pooled_tp + pooled_tn) / total_examples if total_examples > 0 else 0.0
-        weighted_loss = pooled_loss_sum / total_examples if total_examples > 0 else 0.0
-        weighted_precision = pooled_tp / (pooled_tp + pooled_fp) if (pooled_tp + pooled_fp) > 0 else 0.0
-        weighted_recall = pooled_tp / (pooled_tp + pooled_fn) if (pooled_tp + pooled_fn) > 0 else 0.0
-        weighted_f1 = (2 * weighted_precision * weighted_recall / (weighted_precision + weighted_recall)) if (weighted_precision + weighted_recall) > 0 else 0.0
+        pooled_count = int(pooled_tp + pooled_tn + pooled_fp + pooled_fn)
+        if pooled_count != total_examples:
+            raise RuntimeError(
+                f"Pooled confusion matrix sums to {pooled_count}, while clients "
+                f"reported {total_examples} evaluation samples."
+            )
+        pooled = pooled_binary_metrics(
+            tp=int(pooled_tp),
+            tn=int(pooled_tn),
+            fp=int(pooled_fp),
+            fn=int(pooled_fn),
+            loss_sum=pooled_loss_sum,
+        )
+        weighted_accuracy = pooled["accuracy"]
+        weighted_loss = pooled["loss"]
+        weighted_precision = pooled["precision"]
+        weighted_recall = pooled["recall"]
+        weighted_f1 = pooled["f1"]
 
         per_hospital = {}
         for num_examples, client_metrics in metrics_list:
             client_name = client_metrics.get("client_name")
             if not isinstance(client_name, str):
                 continue
+            hospital_counts = {
+                "tp": int(metric_float(client_metrics, "tp")),
+                "tn": int(metric_float(client_metrics, "tn")),
+                "fp": int(metric_float(client_metrics, "fp")),
+                "fn": int(metric_float(client_metrics, "fn")),
+            }
+            if sum(hospital_counts.values()) != num_examples:
+                raise RuntimeError(
+                    f"{client_name} confusion matrix sums to "
+                    f"{sum(hospital_counts.values())}, but the client reported "
+                    f"{num_examples} evaluation samples."
+                )
             per_hospital[client_name] = {
                 "total": int(num_examples),
                 "correct": int(metric_float(client_metrics, "correct")),
@@ -608,11 +836,21 @@ class SaveModelStrategy(fl.server.strategy.FedAvg):
                 "precision": metric_float(client_metrics, "precision"),
                 "recall": metric_float(client_metrics, "recall"),
                 "f1": metric_float(client_metrics, "f1"),
-                "tp": int(metric_float(client_metrics, "tp")),
-                "tn": int(metric_float(client_metrics, "tn")),
-                "fp": int(metric_float(client_metrics, "fp")),
-                "fn": int(metric_float(client_metrics, "fn")),
+                **hospital_counts,
+                "actual_normal": int(metric_float(client_metrics, "actual_normal")),
+                "actual_pneumonia": int(metric_float(client_metrics, "actual_pneumonia")),
+                "predicted_normal": int(metric_float(client_metrics, "predicted_normal")),
+                "predicted_pneumonia": int(metric_float(client_metrics, "predicted_pneumonia")),
             }
+            if per_hospital[client_name]["actual_normal"] == 0:
+                print(f"[WARNING] {client_name} evaluation has no NORMAL samples.")
+            if per_hospital[client_name]["actual_pneumonia"] == 0:
+                print(f"[WARNING] {client_name} evaluation has no PNEUMONIA samples.")
+            if (
+                per_hospital[client_name]["predicted_normal"] == 0
+                or per_hospital[client_name]["predicted_pneumonia"] == 0
+            ):
+                print(f"[WARNING] {client_name} model predicts only one class.")
 
         if self.evaluation_mode in ("baseline_test", "final_test"):
             test_results = {
@@ -623,6 +861,10 @@ class SaveModelStrategy(fl.server.strategy.FedAvg):
                     "f1": weighted_f1,
                     "loss": weighted_loss,
                     "total": total_examples,
+                    "tp": pooled["tp"],
+                    "tn": pooled["tn"],
+                    "fp": pooled["fp"],
+                    "fn": pooled["fn"],
                 },
                 "per_hospital": per_hospital,
             }
@@ -724,7 +966,18 @@ class SaveModelStrategy(fl.server.strategy.FedAvg):
 
                 best_meta = {
                     "run_id": self.run_manager.run_id,
+                    "training_mode": TRAINING_MODE,
+                    "parent_model_id": self.run_manager.metadata.get("config", {}).get(
+                        "parent_model_id"
+                    ),
+                    "parent_run_id": self.run_manager.metadata.get("config", {}).get(
+                        "parent_run_id"
+                    ),
+                    "parent_checkpoint_identifier": self.run_manager.metadata.get(
+                        "config", {}
+                    ).get("parent_model_id"),
                     "round": server_round,
+                    "model_hash": parameter_hash(model.state_dict()),
                     "validation_metrics": {
                         "loss": weighted_loss,
                         "accuracy": weighted_accuracy,
@@ -761,6 +1014,10 @@ class SaveModelStrategy(fl.server.strategy.FedAvg):
             if server_round == self.total_rounds or self.early_stop_triggered:
                 final_meta = {
                     "run_id": self.run_manager.run_id,
+                    "training_mode": TRAINING_MODE,
+                    "parent_checkpoint_identifier": self.run_manager.metadata.get(
+                        "config", {}
+                    ).get("parent_model_id"),
                     "final_round": server_round,
                     "best_round": self.best_round,
                     "final_metrics": {
@@ -770,7 +1027,6 @@ class SaveModelStrategy(fl.server.strategy.FedAvg):
                     }
                 }
                 save_checkpoint_atomic(model.state_dict(), self.run_manager.final_model_path, metadata=final_meta)
-                save_checkpoint_atomic(model.state_dict(), MODEL_PATH, metadata=final_meta)
                 print(f"[CHECKPOINT] Saved final model checkpoint: {self.run_manager.final_model_path}")
 
                 targets_to_unlearn = self.quarantined_clients | self.excluded_names
@@ -816,11 +1072,25 @@ class SaveModelStrategy(fl.server.strategy.FedAvg):
 if __name__ == "__main__":
     from dropout_handler import AdaptiveServer
 
+    run_manager = RetrainingRunManager(run_id=RUN_ID)
+    METRICS_FILE = run_manager.results_dir / f"metrics_{SUFFIX}.csv"
+    ROUND_METRICS_FILE = run_manager.results_dir / f"round_metrics_{SUFFIX}.csv"
     TARGET_CLIENTS = int(os.environ.get("TARGET_CLIENTS", "3"))
     MIN_CLIENTS = max(2, math.ceil(0.6 * TARGET_CLIENTS))
+    if USE_DP:
+        default_hard_deadline = 180.0
+        default_round_timeout = 1800.0
+    else:
+        default_hard_deadline = 60.0
+        default_round_timeout = 300.0
+    DROPOUT_HARD_DEADLINE = float(
+        os.environ.get("DROPOUT_HARD_DEADLINE", default_hard_deadline)
+    )
+    ROUND_TIMEOUT = float(os.environ.get("ROUND_TIMEOUT", default_round_timeout))
+    FORCE_CPU = os.environ.get("FORCE_CPU", "0").strip().lower() in ("1", "true", "yes")
 
     # Initialize model (Fresh or Warm-Start with verification)
-    _, init_params, parent_id, parent_run = setup_initial_model(
+    global_model, init_params, parent_id, parent_run = setup_initial_model(
         training_mode=TRAINING_MODE,
         init_path_str=INIT_MODEL_PATH_ENV,
         allow_random=ALLOW_RANDOM_FALLBACK,
@@ -831,22 +1101,47 @@ if __name__ == "__main__":
     # Initialize Run Configuration
     run_config = {
         "run_id": run_manager.run_id,
+        "experiment_id": run_manager.run_id,
         "training_mode": TRAINING_MODE,
         "parent_model_id": parent_id,
         "parent_run_id": parent_run,
         "total_rounds": TOTAL_ROUNDS,
         "target_clients": TARGET_CLIENTS,
         "min_clients": MIN_CLIENTS,
+        "force_cpu": FORCE_CPU,
+        "device": str(device),
+        "dropout_hard_deadline": DROPOUT_HARD_DEADLINE,
+        "round_timeout": ROUND_TIMEOUT,
         "use_dp": USE_DP,
+        "dp_noise_multiplier": DP_NOISE_MULTIPLIER,
+        "dp_max_grad_norm": DP_MAX_GRAD_NORM,
+        "dp_delta": DP_DELTA,
+        "dp_accountant": DP_ACCOUNTANT,
         "use_quantization": USE_QUANTIZATION,
+        "local_epochs": LOCAL_EPOCHS,
+        "learning_rate": LEARNING_RATE,
+        "batch_size": BATCH_SIZE,
+        "batch_size_policy": (
+            "explicit BATCH_SIZE"
+            if BATCH_SIZE is not None
+            else "client default: 4 for DP or CUDA; otherwise 32"
+        ),
+        "experiment_seed": EXPERIMENT_SEED,
+        "architecture": "ChestCNN",
+        "preprocessing": {
+            "grayscale_channels": 1,
+            "image_size": [128, 128],
+            "normal_class_index": 0,
+            "pneumonia_class_index": 1,
+        },
         "early_stopping_enabled": EARLY_STOPPING_ENABLED,
         "early_stopping_patience": EARLY_STOPPING_PATIENCE,
         "early_stopping_min_delta": EARLY_STOPPING_MIN_DELTA,
         "min_rounds": MIN_ROUNDS,
-        "split_seed": int(os.environ.get("SPLIT_SEED", "42")),
-        "train_ratio": float(os.environ.get("TRAIN_RATIO", "0.70")),
-        "validation_ratio": float(os.environ.get("VALIDATION_RATIO", "0.15")),
-        "test_ratio": float(os.environ.get("TEST_RATIO", "0.15")),
+        "split_seed": SPLIT_SEED,
+        "train_ratio": TRAIN_RATIO,
+        "validation_ratio": VALIDATION_RATIO,
+        "test_ratio": TEST_RATIO,
     }
     run_manager.init_run(run_config)
 
@@ -876,16 +1171,6 @@ if __name__ == "__main__":
     )
 
     client_manager = fl.server.SimpleClientManager()
-
-    if USE_DP:
-        default_hard_deadline = 180.0
-        default_round_timeout = 1800.0
-    else:
-        default_hard_deadline = 60.0
-        default_round_timeout = 300.0
-
-    DROPOUT_HARD_DEADLINE = float(os.environ.get("DROPOUT_HARD_DEADLINE", default_hard_deadline))
-    ROUND_TIMEOUT = float(os.environ.get("ROUND_TIMEOUT", default_round_timeout))
 
     server = AdaptiveServer(
         client_manager=client_manager,
@@ -935,11 +1220,10 @@ if __name__ == "__main__":
     print("  FINAL DISTRIBUTED TEST EVALUATION")
     print("=" * 65)
 
-    selected_ckpt = run_manager.best_model_path if run_manager.best_model_path.exists() else run_manager.final_model_path
-
     test_results = strategy.final_test_metrics
     if test_results is None:
         raise RuntimeError("Federated clients did not return final test metrics.")
+    selected_ckpt = strategy.save_final_selected_checkpoint(test_results)
 
     test_rows = []
     for h_id, m in sorted(test_results["per_hospital"].items()):
@@ -952,6 +1236,10 @@ if __name__ == "__main__":
             "tn": m["tn"],
             "fp": m["fp"],
             "fn": m["fn"],
+            "actual_normal": m["actual_normal"],
+            "actual_pneumonia": m["actual_pneumonia"],
+            "predicted_normal": m["predicted_normal"],
+            "predicted_pneumonia": m["predicted_pneumonia"],
             "loss": m["loss"],
             "accuracy": m["accuracy"],
             "precision": m["precision"],
@@ -970,6 +1258,10 @@ if __name__ == "__main__":
         "tn": "",
         "fp": "",
         "fn": "",
+        "actual_normal": p_test["tn"] + p_test["fp"],
+        "actual_pneumonia": p_test["tp"] + p_test["fn"],
+        "predicted_normal": p_test["tn"] + p_test["fn"],
+        "predicted_pneumonia": p_test["tp"] + p_test["fp"],
         "loss": p_test["loss"],
         "accuracy": p_test["accuracy"],
         "precision": p_test["precision"],

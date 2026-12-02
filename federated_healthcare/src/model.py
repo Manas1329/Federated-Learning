@@ -107,7 +107,7 @@ def train_dp(
     delta: float = 1e-5,
     class_weight: float = 1.0,
     device: Optional[torch.device] = None
-) -> float:
+) -> Dict[str, Any]:
     """
     DP-SGD training using Opacus PrivacyEngine.
     Global model parameters are loaded before training, and the private model
@@ -124,8 +124,13 @@ def train_dp(
     private_net.to(target_device)
     private_net.train()
 
+    batch_count = 0
+    optimizer_steps = 0
+    samples_seen = 0
     for _ in range(epochs):
         for images, labels in trainloader:
+            batch_count += 1
+            samples_seen += int(labels.size(0))
             images = images.to(target_device)
             labels = labels.to(target_device)
 
@@ -134,6 +139,7 @@ def train_dp(
             loss = criterion(outputs, labels)
             loss.backward()
             optimizer.step()
+            optimizer_steps += 1
 
             del outputs, loss, images, labels
 
@@ -141,7 +147,47 @@ def train_dp(
             torch.cuda.empty_cache()
 
     epsilon = privacy_engine.get_epsilon(delta=delta)
-    return float(epsilon)
+    return {
+        "epsilon": float(epsilon),
+        "batches": batch_count,
+        "optimizer_steps": optimizer_steps,
+        "samples_seen": samples_seen,
+        "effective_batch_size": (
+            samples_seen / batch_count if batch_count else 0.0
+        ),
+    }
+
+
+def pooled_binary_metrics(
+    tp: int,
+    tn: int,
+    fp: int,
+    fn: int,
+    loss_sum: float = 0.0,
+) -> Dict[str, Any]:
+    """Calculate pooled binary-classification metrics from confusion counts."""
+    counts = {"tp": tp, "tn": tn, "fp": fp, "fn": fn}
+    if any(value < 0 for value in counts.values()):
+        raise ValueError(f"Confusion-matrix counts cannot be negative: {counts}")
+    total = tp + tn + fp + fn
+    if total == 0:
+        raise ValueError("Cannot calculate evaluation metrics for zero samples.")
+    precision = tp / (tp + fp) if tp + fp else 0.0
+    recall = tp / (tp + fn) if tp + fn else 0.0
+    f1 = (
+        2.0 * precision * recall / (precision + recall)
+        if precision + recall
+        else 0.0
+    )
+    return {
+        **counts,
+        "total": total,
+        "accuracy": (tp + tn) / total,
+        "precision": precision,
+        "recall": recall,
+        "f1": f1,
+        "loss": float(loss_sum) / total,
+    }
 
 
 def evaluate_metrics(
@@ -192,8 +238,16 @@ def evaluate_metrics(
             del outputs, images, labels
 
     sample_count = total
-    avg_loss = (loss_sum / sample_count) if sample_count > 0 else 0.0
-    accuracy = (correct / total) if total > 0 else 0.0
+    if sample_count == 0:
+        raise ValueError("Evaluation dataloader contains no samples.")
+    confusion_total = tp + tn + fp + fn
+    if confusion_total != sample_count:
+        raise RuntimeError(
+            f"Confusion matrix sums to {confusion_total}, but evaluated "
+            f"{sample_count} samples."
+        )
+    avg_loss = loss_sum / sample_count
+    accuracy = (tp + tn) / sample_count
 
     precision = (tp / (tp + fp)) if (tp + fp) > 0 else 0.0
     recall = (tp / (tp + fn)) if (tp + fn) > 0 else 0.0
@@ -207,6 +261,10 @@ def evaluate_metrics(
         "tn": int(tn),
         "fp": int(fp),
         "fn": int(fn),
+        "actual_normal": int(tn + fp),
+        "actual_pneumonia": int(tp + fn),
+        "predicted_normal": int(tn + fn),
+        "predicted_pneumonia": int(tp + fp),
         "loss_sum": float(loss_sum),
         "loss": float(avg_loss),
         "accuracy": float(accuracy),

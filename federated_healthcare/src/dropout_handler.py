@@ -68,17 +68,18 @@ class AdaptiveServer(Server):
         evaluation_mode: str,
     ):
         previous_parameters = self.parameters
-        previous_split = self.strategy.evaluation_split
-        previous_mode = self.strategy.evaluation_mode
+        strategy = cast(Any, self.strategy)
+        previous_split = strategy.evaluation_split
+        previous_mode = strategy.evaluation_mode
         try:
             self.parameters = parameters
-            self.strategy.evaluation_split = evaluation_split
-            self.strategy.evaluation_mode = evaluation_mode
+            strategy.evaluation_split = evaluation_split
+            strategy.evaluation_mode = evaluation_mode
             return self.evaluate_round(server_round=server_round, timeout=timeout)
         finally:
             self.parameters = previous_parameters
-            self.strategy.evaluation_split = previous_split
-            self.strategy.evaluation_mode = previous_mode
+            strategy.evaluation_split = previous_split
+            strategy.evaluation_mode = previous_mode
 
     def _wait_for_initial_clients(self, timeout: Optional[float]) -> None:
         wait_timeout = int(os.environ.get(
@@ -199,10 +200,12 @@ class AdaptiveServer(Server):
                 print(f"\n[AdaptiveServer] Early stopping triggered after evaluation of round {current_round}. Halting training.")
                 break
 
-        selected_parameters = self.strategy.best_parameters or self.parameters
+        strategy = cast(Any, self.strategy)
+        selected_parameters = strategy.load_selected_checkpoint_parameters()
+        self.parameters = cast(Any, selected_parameters)
         final_test_result = self._evaluate_clients(
             parameters=selected_parameters,
-            server_round=self.strategy.current_round_number + 1,
+            server_round=strategy.current_round_number + 1,
             timeout=timeout,
             evaluation_split="test",
             evaluation_mode="final_test",
