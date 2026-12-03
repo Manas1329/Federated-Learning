@@ -391,3 +391,8 @@ test 2:
 TRAINING_MODE=warm_start
 RUN_ID=FL-A-20261202-04
 USE_DP=1
+
+python federated_healthcare\src\server.py
+set CLIENT_NAME=Hospital_A&& set DATA_PATH=.\data\hospital_A&& python federated_healthcare\src\client.py
+set CLIENT_NAME=Hospital_B&& set DATA_PATH=.\data\hospital_B&& python federated_healthcare\src\client.py
+set CLIENT_NAME=Hospital_C&& set DATA_PATH=.\data\hospital_C&& python federated_healthcare\src\client.py
