@@ -1,0 +1,12 @@
+{
+  "run_id": "FL-A-20261202-09",
+  "training_mode": "warm_start",
+  "parent_checkpoint_identifier": "C:\\Users\\Public\\Documents\\Major Project\\Federated-Learning\\federated_healthcare\\models\\approved\\global_model.pth",
+  "final_round": 10,
+  "best_round": 5,
+  "final_metrics": {
+    "loss": 0.17123026041309045,
+    "accuracy": 0.9655913978494624,
+    "f1": 0.9693486590038315
+  }
+}

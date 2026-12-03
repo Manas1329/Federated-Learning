@@ -1,0 +1,68 @@
+{
+  "run_id": "FL-A-20261202-10",
+  "training_mode": "fresh",
+  "parent_model_id": null,
+  "parent_run_id": null,
+  "parent_checkpoint_identifier": null,
+  "round": 4,
+  "model_hash": "bc224e05de1699ecf764ccb2d9892a72b35c097be69a6a25da7ab595795f4637",
+  "validation_metrics": {
+    "loss": 0.60604669227395,
+    "accuracy": 0.7720430107526882,
+    "f1": 0.8191126279863481,
+    "precision": 0.7430340557275542,
+    "recall": 0.9125475285171103
+  },
+  "checkpoint_role": "final_selected",
+  "final_test_metrics": {
+    "pooled": {
+      "accuracy": 0.8363636363636363,
+      "precision": 0.9017857142857143,
+      "recall": 0.8977777777777778,
+      "f1": 0.8997772828507795,
+      "loss": 0.5624797556617043,
+      "total": 275,
+      "tp": 202,
+      "tn": 28,
+      "fp": 22,
+      "fn": 23
+    },
+    "per_hospital": {
+      "Hospital_C": {
+        "total": 88,
+        "correct": 77,
+        "loss": 0.5426981923255053,
+        "accuracy": 0.875,
+        "precision": 0.9324324324324325,
+        "recall": 0.92,
+        "f1": 0.9261744966442953,
+        "tp": 69,
+        "tn": 8,
+        "fp": 5,
+        "fn": 6,
+        "actual_normal": 13,
+        "actual_pneumonia": 75,
+        "predicted_normal": 14,
+        "predicted_pneumonia": 74
+      },
+      "Hospital_B": {
+        "total": 187,
+        "correct": 153,
+        "loss": 0.571788726643445,
+        "accuracy": 0.8181818181818182,
+        "precision": 0.8866666666666667,
+        "recall": 0.8866666666666667,
+        "f1": 0.8866666666666667,
+        "tp": 133,
+        "tn": 20,
+        "fp": 17,
+        "fn": 17,
+        "actual_normal": 37,
+        "actual_pneumonia": 150,
+        "predicted_normal": 37,
+        "predicted_pneumonia": 150
+      }
+    }
+  },
+  "selected_checkpoint_hash": "bc224e05de1699ecf764ccb2d9892a72b35c097be69a6a25da7ab595795f4637"
+}

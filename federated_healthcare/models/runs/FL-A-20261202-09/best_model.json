@@ -1,0 +1,16 @@
+{
+  "run_id": "FL-A-20261202-09",
+  "training_mode": "warm_start",
+  "parent_model_id": "C:\\Users\\Public\\Documents\\Major Project\\Federated-Learning\\federated_healthcare\\models\\approved\\global_model.pth",
+  "parent_run_id": "FL-A-20261202-08",
+  "parent_checkpoint_identifier": "C:\\Users\\Public\\Documents\\Major Project\\Federated-Learning\\federated_healthcare\\models\\approved\\global_model.pth",
+  "round": 5,
+  "model_hash": "1ea5d26dd7abbd90152fecd61e3847feafe3f9a8701523ecc413fd24b60afdc2",
+  "validation_metrics": {
+    "loss": 0.14145883521643748,
+    "accuracy": 0.9612903225806452,
+    "f1": 0.9653846153846154,
+    "precision": 0.9766536964980544,
+    "recall": 0.9543726235741445
+  }
+}

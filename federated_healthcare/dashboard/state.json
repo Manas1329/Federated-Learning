@@ -39,51 +39,116 @@
   "trust_data": {
     "Hospital_A": {
       "client_id": "Hospital_A",
-      "round": 2,
-      "update_score": 82.0,
-      "training_score": 85.0,
-      "historical_score": 82.3,
+      "round": 15,
+      "update_score": 83.3,
+      "training_score": 90.0,
+      "historical_score": 87.7,
       "reliability_score": 100.0,
-      "trust_score": 84.8,
+      "trust_score": 87.9,
       "tag": "TRUSTED",
-      "anomaly_score": 0.0,
+      "anomaly_score": 5.3,
       "cosine_similarity": 1.0,
       "distribution_shift": 0.0,
-      "l2_norm": 60.7382,
+      "l2_norm": 74.2938,
       "pre_agg_decision": "ACCEPT",
       "aggregation_decision": "ACCEPT",
-      "normal_count": 699,
+      "normal_count": 700,
       "pneumonia_count": 175,
       "history": [
         [
           1,
-          82.9,
-          "TRUSTED"
+          76.9,
+          "SUSPICIOUS"
         ],
         [
           2,
-          84.8,
+          78.4,
+          "SUSPICIOUS"
+        ],
+        [
+          3,
+          78.3,
+          "SUSPICIOUS"
+        ],
+        [
+          4,
+          90.4,
+          "TRUSTED"
+        ],
+        [
+          5,
+          70.0,
+          "SUSPICIOUS"
+        ],
+        [
+          6,
+          90.3,
+          "TRUSTED"
+        ],
+        [
+          7,
+          82.5,
+          "TRUSTED"
+        ],
+        [
+          8,
+          81.4,
+          "TRUSTED"
+        ],
+        [
+          9,
+          89.3,
+          "TRUSTED"
+        ],
+        [
+          10,
+          73.5,
+          "SUSPICIOUS"
+        ],
+        [
+          11,
+          89.2,
+          "TRUSTED"
+        ],
+        [
+          12,
+          88.2,
+          "TRUSTED"
+        ],
+        [
+          13,
+          88.5,
+          "TRUSTED"
+        ],
+        [
+          14,
+          91.7,
+          "TRUSTED"
+        ],
+        [
+          15,
+          87.9,
           "TRUSTED"
         ]
       ]
     },
     "Hospital_B": {
       "client_id": "Hospital_B",
-      "round": 5,
-      "update_score": 85.7,
+      "round": 15,
+      "update_score": 82.2,
       "training_score": 85.0,
-      "historical_score": 83.4,
+      "historical_score": 87.3,
       "reliability_score": 100.0,
-      "trust_score": 86.5,
+      "trust_score": 85.9,
       "tag": "TRUSTED",
-      "anomaly_score": 3.4,
+      "anomaly_score": 6.2,
       "cosine_similarity": 1.0,
       "distribution_shift": 0.0,
-      "l2_norm": 60.9235,
+      "l2_norm": 74.3159,
       "pre_agg_decision": "ACCEPT",
       "aggregation_decision": "ACCEPT",
       "normal_count": 175,
-      "pneumonia_count": 699,
+      "pneumonia_count": 700,
       "history": [
         [
           1,
@@ -102,29 +167,79 @@
         ],
         [
           4,
-          82.8,
+          91.2,
           "TRUSTED"
         ],
         [
           5,
-          86.5,
+          84.2,
+          "TRUSTED"
+        ],
+        [
+          6,
+          91.6,
+          "TRUSTED"
+        ],
+        [
+          7,
+          81.4,
+          "TRUSTED"
+        ],
+        [
+          8,
+          84.2,
+          "TRUSTED"
+        ],
+        [
+          9,
+          86.2,
+          "TRUSTED"
+        ],
+        [
+          10,
+          72.9,
+          "SUSPICIOUS"
+        ],
+        [
+          11,
+          89.3,
+          "TRUSTED"
+        ],
+        [
+          12,
+          88.3,
+          "TRUSTED"
+        ],
+        [
+          13,
+          90.1,
+          "TRUSTED"
+        ],
+        [
+          14,
+          88.8,
+          "TRUSTED"
+        ],
+        [
+          15,
+          85.9,
           "TRUSTED"
         ]
       ]
     },
     "Hospital_C": {
       "client_id": "Hospital_C",
-      "round": 5,
-      "update_score": 90.0,
+      "round": 15,
+      "update_score": 83.7,
       "training_score": 85.0,
-      "historical_score": 77.9,
+      "historical_score": 87.2,
       "reliability_score": 100.0,
-      "trust_score": 87.1,
+      "trust_score": 86.4,
       "tag": "TRUSTED",
-      "anomaly_score": 0.0,
+      "anomaly_score": 5.1,
       "cosine_similarity": 1.0,
       "distribution_shift": 0.0,
-      "l2_norm": 42.3491,
+      "l2_norm": 51.7339,
       "pre_agg_decision": "ACCEPT",
       "aggregation_decision": "ACCEPT",
       "normal_count": 64,
@@ -142,22 +257,72 @@
         ],
         [
           3,
-          86.4,
+          84.9,
           "TRUSTED"
         ],
         [
           4,
-          63.5,
-          "SUSPICIOUS"
+          91.2,
+          "TRUSTED"
         ],
         [
           5,
-          87.1,
+          87.2,
+          "TRUSTED"
+        ],
+        [
+          6,
+          90.3,
+          "TRUSTED"
+        ],
+        [
+          7,
+          77.6,
+          "SUSPICIOUS"
+        ],
+        [
+          8,
+          86.1,
+          "TRUSTED"
+        ],
+        [
+          9,
+          88.5,
+          "TRUSTED"
+        ],
+        [
+          10,
+          88.2,
+          "TRUSTED"
+        ],
+        [
+          11,
+          88.8,
+          "TRUSTED"
+        ],
+        [
+          12,
+          79.5,
+          "SUSPICIOUS"
+        ],
+        [
+          13,
+          90.0,
+          "TRUSTED"
+        ],
+        [
+          14,
+          88.8,
+          "TRUSTED"
+        ],
+        [
+          15,
+          86.4,
           "TRUSTED"
         ]
       ]
     }
   },
-  "version": 5,
-  "last_updated": "01:26:18 PM"
+  "version": 15,
+  "last_updated": "04:11:54 PM"
 }
