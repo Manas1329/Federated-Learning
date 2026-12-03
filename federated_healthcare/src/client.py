@@ -21,26 +21,16 @@ import sys
 
 # Ensure 'src' package is importable regardless of where the script is run from
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from env_config import load_environment_file
 
 # Load environment variables from .env file if present (search cwd, src, parent, project root)
 _curr = Path(__file__).resolve().parent
-_candidates = [
+load_environment_file([
     Path.cwd() / ".env",
     _curr / ".env",
     _curr.parent / ".env",
     _curr.parent.parent / ".env",
-]
-for _cand in _candidates:
-    if _cand.exists():
-        with open(_cand) as f:
-            for line in f:
-                line = line.strip()
-                if line and not line.startswith("#") and "=" in line:
-                    key, val = line.split("=", 1)
-                    k = key.strip()
-                    if k not in os.environ:
-                        os.environ[k] = val.strip()
-        break
+])
 
 from paths import RUNS_RESULTS_DIR, resolve_data_path
 

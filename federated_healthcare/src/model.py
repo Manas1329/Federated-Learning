@@ -8,7 +8,7 @@ single-pass validation/test metrics computation.
 
 import sys
 from pathlib import Path
-from typing import Optional, Tuple, Dict, Any
+from typing import Optional, Tuple, Dict, Any, Iterable
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -101,7 +101,7 @@ def train(
 def train_dp(
     private_net: nn.Module,
     optimizer: torch.optim.Optimizer,
-    trainloader: torch.utils.data.DataLoader,
+    trainloader: Iterable[Tuple[torch.Tensor, torch.Tensor]],
     privacy_engine: PrivacyEngine,
     epochs: int = 1,
     delta: float = 1e-5,
@@ -129,6 +129,8 @@ def train_dp(
     samples_seen = 0
     for _ in range(epochs):
         for images, labels in trainloader:
+            if labels.size(0) == 0:
+                continue
             batch_count += 1
             samples_seen += int(labels.size(0))
             images = images.to(target_device)

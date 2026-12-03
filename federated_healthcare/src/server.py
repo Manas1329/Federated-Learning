@@ -14,26 +14,16 @@ from collections import OrderedDict
 SRC_DIR = Path(__file__).resolve().parent
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
+from env_config import load_environment_file
 
 # Load environment variables from .env file if present
 _curr = SRC_DIR
-_candidates = [
+load_environment_file([
     Path.cwd() / ".env",
     _curr / ".env",
     _curr.parent / ".env",
     _curr.parent.parent / ".env",
-]
-for _cand in _candidates:
-    if _cand.exists():
-        with open(_cand) as f:
-            for line in f:
-                line = line.strip()
-                if line and not line.startswith("#") and "=" in line:
-                    key, val = line.split("=", 1)
-                    k = key.strip()
-                    if k not in os.environ:
-                        os.environ[k] = val.strip()
-        break
+])
 
 VERBOSE_LOGGING = os.environ.get("VERBOSE_LOGGING", "0") == "1"
 

@@ -41,6 +41,7 @@ from model_approval import ModelApprovalGate
 from quantization import quantize_parameters, dequantize_parameters
 import run_manager as run_manager_module
 import paths as paths_module
+from env_config import load_environment_file
 from opacus import PrivacyEngine
 from opacus.optimizers import DPOptimizer
 from flwr.server.client_manager import ClientManager
@@ -236,6 +237,47 @@ class TestEvaluation(unittest.TestCase):
 class TestDifferentialPrivacyTraining(unittest.TestCase):
     """Runs real Opacus DP-SGD and verifies parameter/accountant updates."""
 
+    def test_train_dp_skips_empty_poisson_sample(self):
+        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        model = nn.Linear(4, 2).to(device)
+        data = torch.randn(8, 4)
+        labels = torch.tensor([0, 1] * 4)
+        loader = DataLoader(
+            torch.utils.data.TensorDataset(data, labels),
+            batch_size=4,
+        )
+        optimizer = torch.optim.Adam(model.parameters(), lr=0.01)
+        privacy_engine = PrivacyEngine(accountant="prv")
+        private_model, optimizer, _ = privacy_engine.make_private(
+            module=model,
+            optimizer=optimizer,
+            data_loader=loader,
+            noise_multiplier=1.0,
+            max_grad_norm=1.0,
+        )
+        batches = [
+            (
+                torch.empty(0, 4, device=device),
+                torch.empty(0, dtype=torch.long, device=device),
+            ),
+            (data[:4].to(device), labels[:4].to(device)),
+        ]
+
+        stats = train_dp(
+            private_model,
+            optimizer,
+            batches,
+            privacy_engine,
+            epochs=1,
+            delta=1e-5,
+            device=device,
+        )
+
+        self.assertEqual(stats["batches"], 1)
+        self.assertEqual(stats["optimizer_steps"], 1)
+        self.assertEqual(stats["samples_seen"], 4)
+        self.assertGreater(stats["epsilon"], 0)
+
     def test_opacus_updates_weights_and_accountant_accumulates_across_fits(self):
         model = nn.Linear(4, 2)
         data = torch.randn(32, 4)
@@ -300,6 +342,30 @@ class TestParameterDiagnostics(unittest.TestCase):
 
 
 class TestRunIsolation(unittest.TestCase):
+    def test_env_file_overrides_only_stale_run_id_and_dp_values(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            env_file = Path(temp_dir) / ".env"
+            env_file.write_text(
+                "RUN_ID=FL-B-20261202-03\n"
+                "USE_DP=1\n"
+                "OTHER_SETTING=from_file\n",
+                encoding="utf-8",
+            )
+            with patch.dict(
+                os.environ,
+                {
+                    "RUN_ID": "stale-run",
+                    "USE_DP": "0",
+                    "OTHER_SETTING": "from_shell",
+                },
+                clear=True,
+            ):
+                loaded = load_environment_file([env_file])
+                self.assertEqual(loaded, env_file)
+                self.assertEqual(os.environ["RUN_ID"], "FL-B-20261202-03")
+                self.assertEqual(os.environ["USE_DP"], "1")
+                self.assertEqual(os.environ["OTHER_SETTING"], "from_shell")
+
     def test_existing_run_id_is_rejected_without_overwriting_results(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
