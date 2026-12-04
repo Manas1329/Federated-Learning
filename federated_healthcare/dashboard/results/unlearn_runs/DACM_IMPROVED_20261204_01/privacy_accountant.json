@@ -1,0 +1,57 @@
+{
+  "fl_training_use_dp_flag": true,
+  "gradient_ascent_unlearning_is_dp": false,
+  "dacm_recovery_dp_requested": false,
+  "dacm_recovery_dp_verified": false,
+  "composition_note": "Gradient-ascent unlearning is NOT differentially private. End-to-end (epsilon, delta) privacy across unlearning + recovery cannot be claimed; DP accounting below reflects DACM recovery only when DACM_USE_DP=1.",
+  "per_client_recovery_stats": {
+    "Hospital_C": {
+      "client_id": "Hospital_C",
+      "epochs": 5,
+      "lr": 0.0001,
+      "weight_decay": 0.0001,
+      "optimizer": "sgd",
+      "dp_requested": false,
+      "dp_active": false,
+      "dp_verified": false,
+      "epsilon": null,
+      "delta": null,
+      "noise_multiplier": null,
+      "max_grad_norm": null,
+      "accountant": null,
+      "optimizer_steps": 65,
+      "batches": 65,
+      "epoch_losses": [
+        0.21900946131119362,
+        0.27823588624596596,
+        0.29659907104304206,
+        0.23353624429840308,
+        0.24740183840577418
+      ]
+    },
+    "Hospital_A": {
+      "client_id": "Hospital_A",
+      "epochs": 5,
+      "lr": 0.0001,
+      "weight_decay": 0.0001,
+      "optimizer": "sgd",
+      "dp_requested": false,
+      "dp_active": false,
+      "dp_verified": false,
+      "epsilon": null,
+      "delta": null,
+      "noise_multiplier": null,
+      "max_grad_norm": null,
+      "accountant": null,
+      "optimizer_steps": 140,
+      "batches": 140,
+      "epoch_losses": [
+        0.3950469137302467,
+        0.33698499593135367,
+        0.3292504514434508,
+        0.3296177803671786,
+        0.372995258175901
+      ]
+    }
+  }
+}

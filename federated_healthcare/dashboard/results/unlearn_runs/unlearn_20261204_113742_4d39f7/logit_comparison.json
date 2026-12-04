@@ -1,0 +1,49 @@
+{
+  "eval_split": "test",
+  "surviving_test": {
+    "original_vs_unlearned": {
+      "samples": 275,
+      "max_abs_logit_diff": 0.1780991554260254,
+      "mean_abs_logit_diff": 0.04982946813106537,
+      "mean_sym_kl_prob": 0.00010923233639914542,
+      "label_flips": 0
+    },
+    "unlearned_vs_recovered": {
+      "samples": 275,
+      "max_abs_logit_diff": 5.774255752563477,
+      "mean_abs_logit_diff": 1.6936110258102417,
+      "mean_sym_kl_prob": 0.014668145217001438,
+      "label_flips": 4
+    },
+    "original_vs_recovered": {
+      "samples": 275,
+      "max_abs_logit_diff": 5.932326316833496,
+      "mean_abs_logit_diff": 1.7012485265731812,
+      "mean_sym_kl_prob": 0.01666931062936783,
+      "label_flips": 4
+    }
+  },
+  "target_test": {
+    "original_vs_unlearned": {
+      "samples": 187,
+      "max_abs_logit_diff": 0.1794586181640625,
+      "mean_abs_logit_diff": 0.053627654910087585,
+      "mean_sym_kl_prob": 7.037227624095976e-05,
+      "label_flips": 1
+    },
+    "unlearned_vs_recovered": {
+      "samples": 187,
+      "max_abs_logit_diff": 6.130922317504883,
+      "mean_abs_logit_diff": 2.2513952255249023,
+      "mean_sym_kl_prob": 0.017877189442515373,
+      "label_flips": 1
+    },
+    "original_vs_recovered": {
+      "samples": 187,
+      "max_abs_logit_diff": 6.310380935668945,
+      "mean_abs_logit_diff": 2.289071559906006,
+      "mean_sym_kl_prob": 0.019530607387423515,
+      "label_flips": 2
+    }
+  }
+}

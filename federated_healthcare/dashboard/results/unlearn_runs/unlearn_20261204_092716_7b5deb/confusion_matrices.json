@@ -1,0 +1,128 @@
+{
+  "original": {
+    "surviving_pooled": [
+      [
+        160,
+        3
+      ],
+      [
+        4,
+        108
+      ]
+    ],
+    "target_Hospital_B": [
+      [
+        37,
+        0
+      ],
+      [
+        1,
+        149
+      ]
+    ],
+    "surviving_Hospital_A": [
+      [
+        148,
+        2
+      ],
+      [
+        2,
+        35
+      ]
+    ],
+    "surviving_Hospital_C": [
+      [
+        12,
+        1
+      ],
+      [
+        2,
+        73
+      ]
+    ]
+  },
+  "unlearned": {
+    "surviving_pooled": [
+      [
+        160,
+        3
+      ],
+      [
+        4,
+        108
+      ]
+    ],
+    "target_Hospital_B": [
+      [
+        37,
+        0
+      ],
+      [
+        2,
+        148
+      ]
+    ],
+    "surviving_Hospital_A": [
+      [
+        148,
+        2
+      ],
+      [
+        2,
+        35
+      ]
+    ],
+    "surviving_Hospital_C": [
+      [
+        12,
+        1
+      ],
+      [
+        2,
+        73
+      ]
+    ]
+  },
+  "dacm_recovered": {
+    "surviving_pooled": [
+      [
+        163,
+        0
+      ],
+      [
+        6,
+        106
+      ]
+    ],
+    "target_Hospital_B": [
+      [
+        37,
+        0
+      ],
+      [
+        3,
+        147
+      ]
+    ],
+    "surviving_Hospital_A": [
+      [
+        150,
+        0
+      ],
+      [
+        4,
+        33
+      ]
+    ],
+    "surviving_Hospital_C": [
+      [
+        13,
+        0
+      ],
+      [
+        2,
+        73
+      ]
+    ]
+  }
+}

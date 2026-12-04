@@ -1,0 +1,33 @@
+{
+  "target_client": "Hospital_B",
+  "objective": "gradient_ascent_negative_cross_entropy",
+  "optimizer": "SGD",
+  "lr": 0.0001,
+  "unlearn_epochs": 2,
+  "max_grad_norm": 1.0,
+  "total_steps": 56,
+  "epoch_history": [
+    {
+      "epoch": 1,
+      "batches": 28,
+      "avg_target_loss": 0.36225535875252846,
+      "max_target_loss": 0.9764379262924194,
+      "mean_pre_clip_grad_norm": 5.397406550170077,
+      "max_pre_clip_grad_norm": 9.500545847955545,
+      "mean_post_clip_grad_norm": 0.9616199888399058
+    },
+    {
+      "epoch": 2,
+      "batches": 28,
+      "avg_target_loss": 0.39030516679797855,
+      "max_target_loss": 1.148666262626648,
+      "mean_pre_clip_grad_norm": 6.047157016004383,
+      "max_pre_clip_grad_norm": 10.76838639233322,
+      "mean_post_clip_grad_norm": 0.9999997956891853
+    }
+  ],
+  "param_l2_delta": 0.0023308031436849582,
+  "all_losses_finite": true,
+  "all_grads_finite": true,
+  "all_params_finite": true
+}

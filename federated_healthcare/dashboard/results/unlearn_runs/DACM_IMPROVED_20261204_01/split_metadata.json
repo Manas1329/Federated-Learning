@@ -1,0 +1,116 @@
+{
+  "Hospital_B": {
+    "hospital": "Hospital_B",
+    "total_samples": 1250,
+    "total_identifiable_patients": 730,
+    "total_unknown_patient_samples": 250,
+    "full_patient_independence_verified": false,
+    "partitions": {
+      "train": {
+        "samples": 875,
+        "ratio": 0.7,
+        "NORMAL": 175,
+        "PNEUMONIA": 700,
+        "identifiable_patients": 495,
+        "unknown_patient_samples": 175
+      },
+      "validation": {
+        "samples": 188,
+        "ratio": 0.1504,
+        "NORMAL": 38,
+        "PNEUMONIA": 150,
+        "identifiable_patients": 122,
+        "unknown_patient_samples": 38
+      },
+      "test": {
+        "samples": 187,
+        "ratio": 0.1496,
+        "NORMAL": 37,
+        "PNEUMONIA": 150,
+        "identifiable_patients": 113,
+        "unknown_patient_samples": 37
+      }
+    },
+    "identifiable_patient_overlaps": {
+      "train__validation": 0,
+      "train__test": 0,
+      "validation__test": 0
+    }
+  },
+  "Hospital_A": {
+    "hospital": "Hospital_A",
+    "total_samples": 1250,
+    "total_identifiable_patients": 234,
+    "total_unknown_patient_samples": 1000,
+    "full_patient_independence_verified": false,
+    "partitions": {
+      "train": {
+        "samples": 875,
+        "ratio": 0.7,
+        "NORMAL": 700,
+        "PNEUMONIA": 175,
+        "identifiable_patients": 164,
+        "unknown_patient_samples": 700
+      },
+      "validation": {
+        "samples": 188,
+        "ratio": 0.1504,
+        "NORMAL": 150,
+        "PNEUMONIA": 38,
+        "identifiable_patients": 35,
+        "unknown_patient_samples": 150
+      },
+      "test": {
+        "samples": 187,
+        "ratio": 0.1496,
+        "NORMAL": 150,
+        "PNEUMONIA": 37,
+        "identifiable_patients": 35,
+        "unknown_patient_samples": 150
+      }
+    },
+    "identifiable_patient_overlaps": {
+      "train__validation": 0,
+      "train__test": 0,
+      "validation__test": 0
+    }
+  },
+  "Hospital_C": {
+    "hospital": "Hospital_C",
+    "total_samples": 591,
+    "total_identifiable_patients": 414,
+    "total_unknown_patient_samples": 91,
+    "full_patient_independence_verified": false,
+    "partitions": {
+      "train": {
+        "samples": 414,
+        "ratio": 0.700507614213198,
+        "NORMAL": 64,
+        "PNEUMONIA": 350,
+        "identifiable_patients": 290,
+        "unknown_patient_samples": 64
+      },
+      "validation": {
+        "samples": 89,
+        "ratio": 0.1505922165820643,
+        "NORMAL": 14,
+        "PNEUMONIA": 75,
+        "identifiable_patients": 61,
+        "unknown_patient_samples": 14
+      },
+      "test": {
+        "samples": 88,
+        "ratio": 0.14890016920473773,
+        "NORMAL": 13,
+        "PNEUMONIA": 75,
+        "identifiable_patients": 63,
+        "unknown_patient_samples": 13
+      }
+    },
+    "identifiable_patient_overlaps": {
+      "train__validation": 0,
+      "train__test": 0,
+      "validation__test": 0
+    }
+  }
+}

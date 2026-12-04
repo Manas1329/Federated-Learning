@@ -1,0 +1,85 @@
+{
+  "run_id": "FL-A-20261202-13",
+  "training_mode": "fresh",
+  "parent_model_id": null,
+  "parent_run_id": null,
+  "parent_checkpoint_identifier": null,
+  "round": 15,
+  "model_hash": "004b52c13b26f9e5a07e80687720eab4c948155968b7dc6640688d248e07efc3",
+  "validation_metrics": {
+    "loss": 0.24581903004615133,
+    "accuracy": 0.9247311827956989,
+    "f1": 0.9315068493150684,
+    "precision": 0.9596774193548387,
+    "recall": 0.9049429657794676
+  },
+  "checkpoint_role": "final_selected",
+  "final_test_metrics": {
+    "pooled": {
+      "accuracy": 0.9069264069264069,
+      "precision": 0.932806324110672,
+      "recall": 0.9007633587786259,
+      "f1": 0.916504854368932,
+      "loss": 0.2991272884925517,
+      "total": 462,
+      "tp": 236,
+      "tn": 183,
+      "fp": 17,
+      "fn": 26
+    },
+    "per_hospital": {
+      "Hospital_A": {
+        "total": 187,
+        "correct": 171,
+        "loss": 0.3203764298191807,
+        "accuracy": 0.9144385026737968,
+        "precision": 0.7560975609756098,
+        "recall": 0.8378378378378378,
+        "f1": 0.7948717948717948,
+        "tp": 31,
+        "tn": 140,
+        "fp": 10,
+        "fn": 6,
+        "actual_normal": 150,
+        "actual_pneumonia": 37,
+        "predicted_normal": 146,
+        "predicted_pneumonia": 41
+      },
+      "Hospital_C": {
+        "total": 88,
+        "correct": 81,
+        "loss": 0.2579325385350702,
+        "accuracy": 0.9204545454545454,
+        "precision": 0.9857142857142858,
+        "recall": 0.92,
+        "f1": 0.9517241379310346,
+        "tp": 69,
+        "tn": 12,
+        "fp": 1,
+        "fn": 6,
+        "actual_normal": 13,
+        "actual_pneumonia": 75,
+        "predicted_normal": 18,
+        "predicted_pneumonia": 70
+      },
+      "Hospital_B": {
+        "total": 187,
+        "correct": 167,
+        "loss": 0.2972639118517963,
+        "accuracy": 0.893048128342246,
+        "precision": 0.9577464788732394,
+        "recall": 0.9066666666666666,
+        "f1": 0.9315068493150686,
+        "tp": 136,
+        "tn": 31,
+        "fp": 6,
+        "fn": 14,
+        "actual_normal": 37,
+        "actual_pneumonia": 150,
+        "predicted_normal": 45,
+        "predicted_pneumonia": 142
+      }
+    }
+  },
+  "selected_checkpoint_hash": "004b52c13b26f9e5a07e80687720eab4c948155968b7dc6640688d248e07efc3"
+}

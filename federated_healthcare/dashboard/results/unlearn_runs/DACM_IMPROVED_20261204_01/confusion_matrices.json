@@ -1,0 +1,170 @@
+{
+  "original": {
+    "surviving_pooled": [
+      [
+        152,
+        11
+      ],
+      [
+        12,
+        100
+      ]
+    ],
+    "target_Hospital_B": [
+      [
+        31,
+        6
+      ],
+      [
+        14,
+        136
+      ]
+    ],
+    "surviving_Hospital_A": [
+      [
+        140,
+        10
+      ],
+      [
+        6,
+        31
+      ]
+    ],
+    "surviving_Hospital_C": [
+      [
+        12,
+        1
+      ],
+      [
+        6,
+        69
+      ]
+    ]
+  },
+  "unlearned": {
+    "surviving_pooled": [
+      [
+        152,
+        11
+      ],
+      [
+        12,
+        100
+      ]
+    ],
+    "target_Hospital_B": [
+      [
+        32,
+        5
+      ],
+      [
+        14,
+        136
+      ]
+    ],
+    "surviving_Hospital_A": [
+      [
+        140,
+        10
+      ],
+      [
+        6,
+        31
+      ]
+    ],
+    "surviving_Hospital_C": [
+      [
+        12,
+        1
+      ],
+      [
+        6,
+        69
+      ]
+    ]
+  },
+  "dacm_recovered": {
+    "surviving_pooled": [
+      [
+        152,
+        11
+      ],
+      [
+        12,
+        100
+      ]
+    ],
+    "target_Hospital_B": [
+      [
+        32,
+        5
+      ],
+      [
+        13,
+        137
+      ]
+    ],
+    "surviving_Hospital_A": [
+      [
+        140,
+        10
+      ],
+      [
+        6,
+        31
+      ]
+    ],
+    "surviving_Hospital_C": [
+      [
+        12,
+        1
+      ],
+      [
+        6,
+        69
+      ]
+    ]
+  },
+  "retrained_reference": {
+    "surviving_pooled": [
+      [
+        157,
+        6
+      ],
+      [
+        27,
+        85
+      ]
+    ],
+    "target_Hospital_B": [
+      [
+        35,
+        2
+      ],
+      [
+        32,
+        118
+      ]
+    ],
+    "surviving_Hospital_A": [
+      [
+        144,
+        6
+      ],
+      [
+        13,
+        24
+      ]
+    ],
+    "surviving_Hospital_C": [
+      [
+        13,
+        0
+      ],
+      [
+        14,
+        61
+      ]
+    ]
+  }
+}

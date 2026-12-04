@@ -1,0 +1,32 @@
+{
+  "Hospital_B": {
+    "identifiable_patient_overlaps": {
+      "train__validation": 0,
+      "train__test": 0,
+      "validation__test": 0
+    },
+    "total_identifiable_patients": 730,
+    "total_unknown_patient_samples": 250,
+    "full_patient_independence_verified": false
+  },
+  "Hospital_A": {
+    "identifiable_patient_overlaps": {
+      "train__validation": 0,
+      "train__test": 0,
+      "validation__test": 0
+    },
+    "total_identifiable_patients": 234,
+    "total_unknown_patient_samples": 1000,
+    "full_patient_independence_verified": false
+  },
+  "Hospital_C": {
+    "identifiable_patient_overlaps": {
+      "train__validation": 0,
+      "train__test": 0,
+      "validation__test": 0
+    },
+    "total_identifiable_patients": 414,
+    "total_unknown_patient_samples": 91,
+    "full_patient_independence_verified": false
+  }
+}

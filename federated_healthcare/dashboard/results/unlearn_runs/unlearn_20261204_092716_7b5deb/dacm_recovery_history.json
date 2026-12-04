@@ -1,0 +1,57 @@
+{
+  "selected_epoch": 2,
+  "selection_criterion": "max_macro_f1_min_val_loss_non_collapsed_AC",
+  "recovery_collapsed": false,
+  "epoch_history": [
+    {
+      "epoch": 1,
+      "val_samples_AC": 277,
+      "val_loss_AC": 0.09943841397762299,
+      "val_accuracy_AC": 0.9675090252707581,
+      "val_macro_f1_AC": 0.9659095570840569,
+      "val_normal_recall_AC": 1.0,
+      "val_pneumonia_recall_AC": 0.9203539823008849,
+      "val_confusion_matrix_AC": [
+        [
+          164,
+          0
+        ],
+        [
+          9,
+          104
+        ]
+      ],
+      "single_class_collapse": false,
+      "param_l2_from_unlearned": 0.03511479983501628,
+      "client_epoch_losses": {
+        "Hospital_A": 0.2772016440035908,
+        "Hospital_C": 0.26891253430109757
+      }
+    },
+    {
+      "epoch": 2,
+      "val_samples_AC": 277,
+      "val_loss_AC": 0.08218911290168762,
+      "val_accuracy_AC": 0.9675090252707581,
+      "val_macro_f1_AC": 0.9659095570840569,
+      "val_normal_recall_AC": 1.0,
+      "val_pneumonia_recall_AC": 0.9203539823008849,
+      "val_confusion_matrix_AC": [
+        [
+          164,
+          0
+        ],
+        [
+          9,
+          104
+        ]
+      ],
+      "single_class_collapse": false,
+      "param_l2_from_unlearned": 0.06372733514981865,
+      "client_epoch_losses": {
+        "Hospital_A": 0.24309140034685178,
+        "Hospital_C": 0.3318827524781227
+      }
+    }
+  ]
+}

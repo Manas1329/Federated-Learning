@@ -1,0 +1,16 @@
+{
+  "run_id": "FL-A-20261202-13",
+  "training_mode": "fresh",
+  "parent_model_id": null,
+  "parent_run_id": null,
+  "parent_checkpoint_identifier": null,
+  "experiment_seed": 20261202,
+  "model_hash": "5d17c73e4e0eed32c5f190d3a09d0212ad48dbff4bae28658a5ef3d484782572",
+  "historical_checkpoint_hashes": {
+    "C:\\Users\\Public\\Documents\\Major Project\\Federated-Learning\\federated_healthcare\\models\\approved\\global_model.pth": "1ea5d26dd7abbd90152fecd61e3847feafe3f9a8701523ecc413fd24b60afdc2",
+    "C:\\Users\\Public\\Documents\\Major Project\\Federated-Learning\\federated_healthcare\\models\\approved\\previous_global_model.pth": "852dc28ed22521ff03cbebdb22d14c13d1de390b6e0683b6c7b2719451fd27cb",
+    "C:\\Users\\Public\\Documents\\Major Project\\Federated-Learning\\federated_healthcare\\models\\global_model_c_dp.pth": "1ea5d26dd7abbd90152fecd61e3847feafe3f9a8701523ecc413fd24b60afdc2",
+    "C:\\Users\\Public\\Documents\\Major Project\\Federated-Learning\\federated_healthcare\\models\\runs\\FL-A-20261202-12\\final_selected_model.pth": "a2c9df033b95d5f20dc7c2b05e0596ec3544dde26ae209ac351a095b68963462"
+  },
+  "timestamp": "2026-12-04T12:45:03Z"
+}

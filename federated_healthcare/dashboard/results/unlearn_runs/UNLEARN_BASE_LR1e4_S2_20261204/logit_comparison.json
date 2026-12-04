@@ -1,0 +1,62 @@
+{
+  "surviving_test": {
+    "original_vs_unlearned": {
+      "samples": 275,
+      "max_abs_logit_diff": 5463.6904296875,
+      "mean_abs_logit_diff": 4332.138671875,
+      "mean_sym_kl_prob": 6.93812894821167,
+      "label_flips": 111
+    },
+    "unlearned_vs_recovered": {
+      "samples": 275,
+      "max_abs_logit_diff": 5472.1904296875,
+      "mean_abs_logit_diff": 4335.22216796875,
+      "mean_sym_kl_prob": 15.8571195602417,
+      "label_flips": 275
+    },
+    "original_vs_recovered": {
+      "samples": 275,
+      "max_abs_logit_diff": 14.128313064575195,
+      "mean_abs_logit_diff": 4.268167972564697,
+      "mean_sym_kl_prob": 3.1702215671539307,
+      "label_flips": 164
+    },
+    "recovered_vs_reference": {
+      "samples": 275,
+      "max_abs_logit_diff": 17.325584411621094,
+      "mean_abs_logit_diff": 8.116541862487793,
+      "mean_sym_kl_prob": 2.9715726375579834,
+      "label_flips": 184
+    }
+  },
+  "target_test": {
+    "original_vs_unlearned": {
+      "samples": 187,
+      "max_abs_logit_diff": 5224.90478515625,
+      "mean_abs_logit_diff": 4252.6591796875,
+      "mean_sym_kl_prob": 12.715506553649902,
+      "label_flips": 142
+    },
+    "unlearned_vs_recovered": {
+      "samples": 187,
+      "max_abs_logit_diff": 5230.61328125,
+      "mean_abs_logit_diff": 4253.39892578125,
+      "mean_sym_kl_prob": 16.254669189453125,
+      "label_flips": 187
+    },
+    "original_vs_recovered": {
+      "samples": 187,
+      "max_abs_logit_diff": 10.09327220916748,
+      "mean_abs_logit_diff": 2.896496057510376,
+      "mean_sym_kl_prob": 1.1198402643203735,
+      "label_flips": 45
+    },
+    "recovered_vs_reference": {
+      "samples": 187,
+      "max_abs_logit_diff": 15.854180335998535,
+      "mean_abs_logit_diff": 7.852052211761475,
+      "mean_sym_kl_prob": 1.3316611051559448,
+      "label_flips": 67
+    }
+  }
+}

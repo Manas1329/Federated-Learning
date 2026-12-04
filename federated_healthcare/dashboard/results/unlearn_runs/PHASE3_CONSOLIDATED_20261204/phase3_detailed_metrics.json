@@ -1,0 +1,886 @@
+{
+  "Original model (Phase 1)": {
+    "checkpoint": "C:\\Users\\Public\\Documents\\Major Project\\Federated-Learning\\federated_healthcare\\models\\unlearn_runs\\UNLEARN_BASE_LR1e4_S2_20261204\\original_model.pth",
+    "status": "COMPLETED",
+    "param_vs_reference": {
+      "l2_distance": 255.020754272606,
+      "max_abs_diff": 0.4559575021266937,
+      "cosine_similarity": 0.0023694358863364023
+    },
+    "param_vs_original": {
+      "l2_distance": 0.0,
+      "max_abs_diff": 0.0,
+      "cosine_similarity": 0.9999999999999999
+    },
+    "mia_loss_roc_auc_B": 0.5257876241405652,
+    "mia_conf_roc_auc_B": 0.5257876241405652,
+    "cohorts": {
+      "Hospital_A": {
+        "samples": 187,
+        "accuracy": 0.9144385026737968,
+        "precision": 0.7560975609756098,
+        "recall": 0.8378378378378378,
+        "f1": 0.7948717948717948,
+        "macro_f1": 0.8704088704088704,
+        "loss": 0.3205239772796631,
+        "confusion_matrix": [
+          [
+            140,
+            10
+          ],
+          [
+            6,
+            31
+          ]
+        ],
+        "per_class": {
+          "NORMAL": {
+            "precision": 0.958904109589041,
+            "recall": 0.9333333333333333,
+            "f1": 0.9459459459459459,
+            "support": 150
+          },
+          "PNEUMONIA": {
+            "precision": 0.7560975609756098,
+            "recall": 0.8378378378378378,
+            "f1": 0.7948717948717948,
+            "support": 37
+          }
+        },
+        "confidence_stats": {
+          "true_prob_mean": 0.8852594494819641,
+          "true_prob_median": 0.9993487000465393,
+          "true_prob_std": 0.25168028473854065,
+          "true_prob_min": 0.0004874650330748409,
+          "true_prob_max": 1.0,
+          "entropy_mean": 0.1234172061085701,
+          "loss_median": 0.0006515049026347697,
+          "loss_std": 1.0829479694366455
+        },
+        "logits_vs_reference": {
+          "samples": 187,
+          "max_abs_logit_diff": 10.479850769042969,
+          "mean_abs_logit_diff": 5.903571128845215,
+          "mean_sym_kl_prob": 0.09991137683391571,
+          "label_flips": 11
+        }
+      },
+      "Hospital_B": {
+        "samples": 187,
+        "accuracy": 0.893048128342246,
+        "precision": 0.9577464788732394,
+        "recall": 0.9066666666666666,
+        "f1": 0.9315068493150684,
+        "macro_f1": 0.8438022051453391,
+        "loss": 0.29724767804145813,
+        "confusion_matrix": [
+          [
+            31,
+            6
+          ],
+          [
+            14,
+            136
+          ]
+        ],
+        "per_class": {
+          "NORMAL": {
+            "precision": 0.6888888888888889,
+            "recall": 0.8378378378378378,
+            "f1": 0.7560975609756098,
+            "support": 37
+          },
+          "PNEUMONIA": {
+            "precision": 0.9577464788732394,
+            "recall": 0.9066666666666666,
+            "f1": 0.9315068493150684,
+            "support": 150
+          }
+        },
+        "confidence_stats": {
+          "true_prob_mean": 0.8789129257202148,
+          "true_prob_median": 0.9982545971870422,
+          "true_prob_std": 0.2608359754085541,
+          "true_prob_min": 0.0029450017027556896,
+          "true_prob_max": 0.9999998807907104,
+          "entropy_mean": 0.12824618816375732,
+          "loss_median": 0.0017469158628955483,
+          "loss_std": 0.8816242218017578
+        },
+        "logits_vs_reference": {
+          "samples": 187,
+          "max_abs_logit_diff": 10.819175720214844,
+          "mean_abs_logit_diff": 5.6959547996521,
+          "mean_sym_kl_prob": 0.22102978825569153,
+          "label_flips": 22
+        }
+      },
+      "Hospital_C": {
+        "samples": 88,
+        "accuracy": 0.9204545454545454,
+        "precision": 0.9857142857142858,
+        "recall": 0.92,
+        "f1": 0.9517241379310345,
+        "macro_f1": 0.8629588431590656,
+        "loss": 0.2579626441001892,
+        "confusion_matrix": [
+          [
+            12,
+            1
+          ],
+          [
+            6,
+            69
+          ]
+        ],
+        "per_class": {
+          "NORMAL": {
+            "precision": 0.6666666666666666,
+            "recall": 0.9230769230769231,
+            "f1": 0.7741935483870968,
+            "support": 13
+          },
+          "PNEUMONIA": {
+            "precision": 0.9857142857142858,
+            "recall": 0.92,
+            "f1": 0.9517241379310345,
+            "support": 75
+          }
+        },
+        "confidence_stats": {
+          "true_prob_mean": 0.8877795934677124,
+          "true_prob_median": 0.999219536781311,
+          "true_prob_std": 0.24112199246883392,
+          "true_prob_min": 0.0016302274307236075,
+          "true_prob_max": 0.9999996423721313,
+          "entropy_mean": 0.12899765372276306,
+          "loss_median": 0.000780754373408854,
+          "loss_std": 0.8460034728050232
+        },
+        "logits_vs_reference": {
+          "samples": 88,
+          "max_abs_logit_diff": 10.366846084594727,
+          "mean_abs_logit_diff": 5.7157158851623535,
+          "mean_sym_kl_prob": 0.15781839191913605,
+          "label_flips": 9
+        }
+      },
+      "Pooled_AC": {
+        "samples": 275,
+        "accuracy": 0.9163636363636364,
+        "precision": 0.9009009009009009,
+        "recall": 0.8928571428571429,
+        "f1": 0.8968609865470852,
+        "macro_f1": 0.9132622975548882,
+        "loss": 0.3005043566226959,
+        "confusion_matrix": [
+          [
+            152,
+            11
+          ],
+          [
+            12,
+            100
+          ]
+        ],
+        "per_class": {
+          "NORMAL": {
+            "precision": 0.926829268292683,
+            "recall": 0.9325153374233128,
+            "f1": 0.9296636085626911,
+            "support": 163
+          },
+          "PNEUMONIA": {
+            "precision": 0.9009009009009009,
+            "recall": 0.8928571428571429,
+            "f1": 0.8968609865470852,
+            "support": 112
+          }
+        },
+        "confidence_stats": {
+          "true_prob_mean": 0.8860658407211304,
+          "true_prob_median": 0.9992959499359131,
+          "true_prob_std": 0.2483532428741455,
+          "true_prob_min": 0.0004874650330748409,
+          "true_prob_max": 1.0,
+          "entropy_mean": 0.1252029538154602,
+          "loss_median": 0.000704278820194304,
+          "loss_std": 1.0135928392410278
+        },
+        "logits_vs_reference": {
+          "samples": 275,
+          "max_abs_logit_diff": 10.479850769042969,
+          "mean_abs_logit_diff": 5.8434576988220215,
+          "mean_sym_kl_prob": 0.1184416189789772,
+          "label_flips": 20
+        }
+      }
+    }
+  },
+  "Baseline unlearned (LR=0.0001, steps=2)": {
+    "checkpoint": "C:\\Users\\Public\\Documents\\Major Project\\Federated-Learning\\federated_healthcare\\models\\unlearn_runs\\UNLEARN_BASE_LR1e4_S2_20261204\\unlearned_model.pth",
+    "status": "COMPLETED",
+    "param_vs_reference": {
+      "l2_distance": 255.0504974026278,
+      "max_abs_diff": 0.5712993741035461,
+      "cosine_similarity": 0.002445944827129912
+    },
+    "param_vs_original": {
+      "l2_distance": 3.3991028025904075,
+      "max_abs_diff": 0.39691072702407837,
+      "cosine_similarity": 0.9997979162416831
+    },
+    "mia_loss_roc_auc_B": 0.47159358288770054,
+    "mia_conf_roc_auc_B": 0.5010695187165776,
+    "cohorts": {
+      "Hospital_A": {
+        "samples": 187,
+        "accuracy": 0.8021390374331551,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "macro_f1": 0.44510385756676557,
+        "loss": 1693.5733642578125,
+        "confusion_matrix": [
+          [
+            150,
+            0
+          ],
+          [
+            37,
+            0
+          ]
+        ],
+        "per_class": {
+          "NORMAL": {
+            "precision": 0.8021390374331551,
+            "recall": 1.0,
+            "f1": 0.8902077151335311,
+            "support": 150
+          },
+          "PNEUMONIA": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 37
+          }
+        },
+        "confidence_stats": {
+          "true_prob_mean": 0.8021390438079834,
+          "true_prob_median": 1.0,
+          "true_prob_std": 0.39838677644729614,
+          "true_prob_min": 0.0,
+          "true_prob_max": 1.0,
+          "entropy_mean": 2.763101726588335e-11,
+          "loss_median": 0.0,
+          "loss_std": 3438.75537109375
+        },
+        "logits_vs_reference": {
+          "samples": 187,
+          "max_abs_logit_diff": 5455.63916015625,
+          "mean_abs_logit_diff": 4380.52978515625,
+          "mean_sym_kl_prob": 2.8419294357299805,
+          "label_flips": 30
+        }
+      },
+      "Hospital_B": {
+        "samples": 187,
+        "accuracy": 0.19786096256684493,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "macro_f1": 0.16517857142857142,
+        "loss": 6750.05615234375,
+        "confusion_matrix": [
+          [
+            37,
+            0
+          ],
+          [
+            150,
+            0
+          ]
+        ],
+        "per_class": {
+          "NORMAL": {
+            "precision": 0.19786096256684493,
+            "recall": 1.0,
+            "f1": 0.33035714285714285,
+            "support": 37
+          },
+          "PNEUMONIA": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 150
+          }
+        },
+        "confidence_stats": {
+          "true_prob_mean": 0.1978609561920166,
+          "true_prob_median": 0.0,
+          "true_prob_std": 0.39838680624961853,
+          "true_prob_min": 0.0,
+          "true_prob_max": 1.0,
+          "entropy_mean": 2.763101726588335e-11,
+          "loss_median": 8258.591796875,
+          "loss_std": 3451.65576171875
+        },
+        "logits_vs_reference": {
+          "samples": 187,
+          "max_abs_logit_diff": 5218.55078125,
+          "mean_abs_logit_diff": 4251.306640625,
+          "mean_sym_kl_prob": 9.792274475097656,
+          "label_flips": 120
+        }
+      },
+      "Hospital_C": {
+        "samples": 88,
+        "accuracy": 0.14772727272727273,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "macro_f1": 0.12871287128712872,
+        "loss": 7165.02392578125,
+        "confusion_matrix": [
+          [
+            13,
+            0
+          ],
+          [
+            75,
+            0
+          ]
+        ],
+        "per_class": {
+          "NORMAL": {
+            "precision": 0.14772727272727273,
+            "recall": 1.0,
+            "f1": 0.25742574257425743,
+            "support": 13
+          },
+          "PNEUMONIA": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 75
+          }
+        },
+        "confidence_stats": {
+          "true_prob_mean": 0.14772726595401764,
+          "true_prob_median": 0.0,
+          "true_prob_std": 0.3548294007778168,
+          "true_prob_min": 0.0,
+          "true_prob_max": 1.0,
+          "entropy_mean": 2.7631019000606827e-11,
+          "loss_median": 8246.0166015625,
+          "loss_std": 3090.264404296875
+        },
+        "logits_vs_reference": {
+          "samples": 88,
+          "max_abs_logit_diff": 5341.548828125,
+          "mean_abs_logit_diff": 4228.15283203125,
+          "mean_sym_kl_prob": 10.885664939880371,
+          "label_flips": 61
+        }
+      },
+      "Pooled_AC": {
+        "samples": 275,
+        "accuracy": 0.5927272727272728,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "macro_f1": 0.3721461187214612,
+        "loss": 3444.437744140625,
+        "confusion_matrix": [
+          [
+            163,
+            0
+          ],
+          [
+            112,
+            0
+          ]
+        ],
+        "per_class": {
+          "NORMAL": {
+            "precision": 0.5927272727272728,
+            "recall": 1.0,
+            "f1": 0.7442922374429224,
+            "support": 163
+          },
+          "PNEUMONIA": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 112
+          }
+        },
+        "confidence_stats": {
+          "true_prob_mean": 0.5927272439002991,
+          "true_prob_median": 1.0,
+          "true_prob_std": 0.4913264214992523,
+          "true_prob_min": 0.0,
+          "true_prob_max": 1.0,
+          "entropy_mean": 2.7631020735330303e-11,
+          "loss_median": 0.0,
+          "loss_std": 4196.568359375
+        },
+        "logits_vs_reference": {
+          "samples": 275,
+          "max_abs_logit_diff": 5455.63916015625,
+          "mean_abs_logit_diff": 4331.76904296875,
+          "mean_sym_kl_prob": 5.415924072265625,
+          "label_flips": 91
+        }
+      }
+    }
+  },
+  "Baseline recovered (DACM non-DP)": {
+    "checkpoint": "C:\\Users\\Public\\Documents\\Major Project\\Federated-Learning\\federated_healthcare\\models\\unlearn_runs\\UNLEARN_BASE_LR1e4_S2_20261204\\dacm_recovered_model.pth",
+    "status": "COMPLETED",
+    "param_vs_reference": {
+      "l2_distance": 255.01932306251024,
+      "max_abs_diff": 0.4559575915336609,
+      "cosine_similarity": 0.0023453543391182734
+    },
+    "param_vs_original": {
+      "l2_distance": 0.843526869871914,
+      "max_abs_diff": 0.14545390009880066,
+      "cosine_similarity": 0.9999875011233317
+    },
+    "mia_loss_roc_auc_B": 0.5341451489686784,
+    "mia_conf_roc_auc_B": 0.5341451489686784,
+    "cohorts": {
+      "Hospital_A": {
+        "samples": 187,
+        "accuracy": 0.19786096256684493,
+        "precision": 0.19786096256684493,
+        "recall": 1.0,
+        "f1": 0.33035714285714285,
+        "macro_f1": 0.16517857142857142,
+        "loss": 3.2300846576690674,
+        "confusion_matrix": [
+          [
+            0,
+            150
+          ],
+          [
+            0,
+            37
+          ]
+        ],
+        "per_class": {
+          "NORMAL": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 150
+          },
+          "PNEUMONIA": {
+            "precision": 0.19786096256684493,
+            "recall": 1.0,
+            "f1": 0.33035714285714285,
+            "support": 37
+          }
+        },
+        "confidence_stats": {
+          "true_prob_mean": 0.21634706854820251,
+          "true_prob_median": 0.02405712381005287,
+          "true_prob_std": 0.38644522428512573,
+          "true_prob_min": 0.0015018013073131442,
+          "true_prob_max": 0.9994250535964966,
+          "entropy_mean": 0.09422511607408524,
+          "loss_median": 3.7273240089416504,
+          "loss_std": 1.778743028640747
+        },
+        "logits_vs_reference": {
+          "samples": 187,
+          "max_abs_logit_diff": 17.04540252685547,
+          "mean_abs_logit_diff": 8.22171688079834,
+          "mean_sym_kl_prob": 3.8508169651031494,
+          "label_flips": 157
+        }
+      },
+      "Hospital_B": {
+        "samples": 187,
+        "accuracy": 0.8021390374331551,
+        "precision": 0.8021390374331551,
+        "recall": 1.0,
+        "f1": 0.8902077151335311,
+        "macro_f1": 0.44510385756676557,
+        "loss": 0.827167272567749,
+        "confusion_matrix": [
+          [
+            0,
+            37
+          ],
+          [
+            0,
+            150
+          ]
+        ],
+        "per_class": {
+          "NORMAL": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 37
+          },
+          "PNEUMONIA": {
+            "precision": 0.8021390374331551,
+            "recall": 1.0,
+            "f1": 0.8902077151335311,
+            "support": 150
+          }
+        },
+        "confidence_stats": {
+          "true_prob_mean": 0.8014482259750366,
+          "true_prob_median": 0.9941686391830444,
+          "true_prob_std": 0.38715577125549316,
+          "true_prob_min": 0.002731774467974901,
+          "true_prob_max": 0.9995642304420471,
+          "entropy_mean": 0.04856710880994797,
+          "loss_median": 0.0058484384790062904,
+          "loss_std": 1.6970832347869873
+        },
+        "logits_vs_reference": {
+          "samples": 187,
+          "max_abs_logit_diff": 15.854534149169922,
+          "mean_abs_logit_diff": 7.852049350738525,
+          "mean_sym_kl_prob": 1.3316842317581177,
+          "label_flips": 67
+        }
+      },
+      "Hospital_C": {
+        "samples": 88,
+        "accuracy": 0.8522727272727273,
+        "precision": 0.8522727272727273,
+        "recall": 1.0,
+        "f1": 0.9202453987730062,
+        "macro_f1": 0.4601226993865031,
+        "loss": 0.6192053556442261,
+        "confusion_matrix": [
+          [
+            0,
+            13
+          ],
+          [
+            0,
+            75
+          ]
+        ],
+        "per_class": {
+          "NORMAL": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 13
+          },
+          "PNEUMONIA": {
+            "precision": 0.8522727272727273,
+            "recall": 1.0,
+            "f1": 0.9202453987730062,
+            "support": 75
+          }
+        },
+        "confidence_stats": {
+          "true_prob_mean": 0.8498274087905884,
+          "true_prob_median": 0.9949182271957397,
+          "true_prob_std": 0.34614282846450806,
+          "true_prob_min": 0.004032547120004892,
+          "true_prob_max": 0.999541163444519,
+          "entropy_mean": 0.04282495751976967,
+          "loss_median": 0.005094699561595917,
+          "loss_std": 1.4916423559188843
+        },
+        "logits_vs_reference": {
+          "samples": 88,
+          "max_abs_logit_diff": 17.325693130493164,
+          "mean_abs_logit_diff": 7.893064975738525,
+          "mean_sym_kl_prob": 1.1031559705734253,
+          "label_flips": 27
+        }
+      },
+      "Pooled_AC": {
+        "samples": 275,
+        "accuracy": 0.4072727272727273,
+        "precision": 0.4072727272727273,
+        "recall": 1.0,
+        "f1": 0.5788113695090439,
+        "macro_f1": 0.28940568475452194,
+        "loss": 2.3946032524108887,
+        "confusion_matrix": [
+          [
+            0,
+            163
+          ],
+          [
+            0,
+            112
+          ]
+        ],
+        "per_class": {
+          "NORMAL": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 163
+          },
+          "PNEUMONIA": {
+            "precision": 0.4072727272727273,
+            "recall": 1.0,
+            "f1": 0.5788113695090439,
+            "support": 112
+          }
+        },
+        "confidence_stats": {
+          "true_prob_mean": 0.41906076669692993,
+          "true_prob_median": 0.04147900268435478,
+          "true_prob_std": 0.47666990756988525,
+          "true_prob_min": 0.0015018013073131442,
+          "true_prob_max": 0.999541163444519,
+          "entropy_mean": 0.07777705788612366,
+          "loss_median": 3.182568073272705,
+          "loss_std": 2.0848934650421143
+        },
+        "logits_vs_reference": {
+          "samples": 275,
+          "max_abs_logit_diff": 17.325693130493164,
+          "mean_abs_logit_diff": 8.116547584533691,
+          "mean_sym_kl_prob": 2.9715652465820312,
+          "label_flips": 184
+        }
+      }
+    }
+  },
+  "A+C reference (Phase 2)": {
+    "checkpoint": "C:\\Users\\Public\\Documents\\Major Project\\Federated-Learning\\federated_healthcare\\models\\unlearn_runs\\UNLEARN_BASE_LR1e4_S2_20261204\\reference_model.pth",
+    "status": "COMPLETED",
+    "param_vs_reference": {
+      "l2_distance": 0.0,
+      "max_abs_diff": 0.0,
+      "cosine_similarity": 1.0
+    },
+    "param_vs_original": {
+      "l2_distance": 255.020754272606,
+      "max_abs_diff": 0.4559575021266937,
+      "cosine_similarity": 0.0023694358863364023
+    },
+    "mia_loss_roc_auc_B": 0.5188632543926661,
+    "mia_conf_roc_auc_B": 0.5188632543926661,
+    "cohorts": {
+      "Hospital_A": {
+        "samples": 187,
+        "accuracy": 0.8983957219251337,
+        "precision": 0.8,
+        "recall": 0.6486486486486487,
+        "f1": 0.7164179104477612,
+        "macro_f1": 0.8272643298167144,
+        "loss": 0.307110458612442,
+        "confusion_matrix": [
+          [
+            144,
+            6
+          ],
+          [
+            13,
+            24
+          ]
+        ],
+        "per_class": {
+          "NORMAL": {
+            "precision": 0.9171974522292994,
+            "recall": 0.96,
+            "f1": 0.9381107491856677,
+            "support": 150
+          },
+          "PNEUMONIA": {
+            "precision": 0.8,
+            "recall": 0.6486486486486487,
+            "f1": 0.7164179104477612,
+            "support": 37
+          }
+        },
+        "confidence_stats": {
+          "true_prob_mean": 0.8737642168998718,
+          "true_prob_median": 0.9954867959022522,
+          "true_prob_std": 0.2541641294956207,
+          "true_prob_min": 0.0047813947312533855,
+          "true_prob_max": 0.9999996423721313,
+          "entropy_mean": 0.14873681962490082,
+          "loss_median": 0.0045234025456011295,
+          "loss_std": 0.9217203855514526
+        },
+        "logits_vs_reference": {
+          "max_abs_logit_diff": 0.0,
+          "mean_abs_logit_diff": 0.0,
+          "mean_sym_kl_prob": 0.0,
+          "label_flips": 0
+        }
+      },
+      "Hospital_B": {
+        "samples": 187,
+        "accuracy": 0.8181818181818182,
+        "precision": 0.9833333333333333,
+        "recall": 0.7866666666666666,
+        "f1": 0.8740740740740741,
+        "macro_f1": 0.7735754985754986,
+        "loss": 0.39583584666252136,
+        "confusion_matrix": [
+          [
+            35,
+            2
+          ],
+          [
+            32,
+            118
+          ]
+        ],
+        "per_class": {
+          "NORMAL": {
+            "precision": 0.5223880597014925,
+            "recall": 0.9459459459459459,
+            "f1": 0.6730769230769231,
+            "support": 37
+          },
+          "PNEUMONIA": {
+            "precision": 0.9833333333333333,
+            "recall": 0.7866666666666666,
+            "f1": 0.8740740740740741,
+            "support": 150
+          }
+        },
+        "confidence_stats": {
+          "true_prob_mean": 0.7950075268745422,
+          "true_prob_median": 0.9449939131736755,
+          "true_prob_std": 0.28258904814720154,
+          "true_prob_min": 0.004459382500499487,
+          "true_prob_max": 0.9999758005142212,
+          "entropy_mean": 0.26700839400291443,
+          "loss_median": 0.05657678842544556,
+          "loss_std": 0.8001621961593628
+        },
+        "logits_vs_reference": {
+          "max_abs_logit_diff": 0.0,
+          "mean_abs_logit_diff": 0.0,
+          "mean_sym_kl_prob": 0.0,
+          "label_flips": 0
+        }
+      },
+      "Hospital_C": {
+        "samples": 88,
+        "accuracy": 0.8409090909090909,
+        "precision": 1.0,
+        "recall": 0.8133333333333334,
+        "f1": 0.8970588235294118,
+        "macro_f1": 0.7735294117647059,
+        "loss": 0.3579001724720001,
+        "confusion_matrix": [
+          [
+            13,
+            0
+          ],
+          [
+            14,
+            61
+          ]
+        ],
+        "per_class": {
+          "NORMAL": {
+            "precision": 0.48148148148148145,
+            "recall": 1.0,
+            "f1": 0.65,
+            "support": 13
+          },
+          "PNEUMONIA": {
+            "precision": 1.0,
+            "recall": 0.8133333333333334,
+            "f1": 0.8970588235294118,
+            "support": 75
+          }
+        },
+        "confidence_stats": {
+          "true_prob_mean": 0.8163086175918579,
+          "true_prob_median": 0.9717991352081299,
+          "true_prob_std": 0.27720022201538086,
+          "true_prob_min": 0.011378346011042595,
+          "true_prob_max": 0.9999920129776001,
+          "entropy_mean": 0.2366359382867813,
+          "loss_median": 0.02860814519226551,
+          "loss_std": 0.7709310054779053
+        },
+        "logits_vs_reference": {
+          "max_abs_logit_diff": 0.0,
+          "mean_abs_logit_diff": 0.0,
+          "mean_sym_kl_prob": 0.0,
+          "label_flips": 0
+        }
+      },
+      "Pooled_AC": {
+        "samples": 275,
+        "accuracy": 0.88,
+        "precision": 0.9340659340659341,
+        "recall": 0.7589285714285714,
+        "f1": 0.8374384236453202,
+        "macro_f1": 0.871168779546003,
+        "loss": 0.32336315512657166,
+        "confusion_matrix": [
+          [
+            157,
+            6
+          ],
+          [
+            27,
+            85
+          ]
+        ],
+        "per_class": {
+          "NORMAL": {
+            "precision": 0.8532608695652174,
+            "recall": 0.9631901840490797,
+            "f1": 0.9048991354466859,
+            "support": 163
+          },
+          "PNEUMONIA": {
+            "precision": 0.9340659340659341,
+            "recall": 0.7589285714285714,
+            "f1": 0.8374384236453202,
+            "support": 112
+          }
+        },
+        "confidence_stats": {
+          "true_prob_mean": 0.8553783893585205,
+          "true_prob_median": 0.9890720844268799,
+          "true_prob_std": 0.26312488317489624,
+          "true_prob_min": 0.0047813947312533855,
+          "true_prob_max": 0.9999996423721313,
+          "entropy_mean": 0.17686453461647034,
+          "loss_median": 0.01098808366805315,
+          "loss_std": 0.876615583896637
+        },
+        "logits_vs_reference": {
+          "max_abs_logit_diff": 0.0,
+          "mean_abs_logit_diff": 0.0,
+          "mean_sym_kl_prob": 0.0,
+          "label_flips": 0
+        }
+      }
+    }
+  },
+  "Stronger unlearned 1 (LR=0.001, steps=2)": {
+    "status": "FAILED: Non-finite loss encountered during gradient-ascent unlearning (epoch=1, lr=0.001)",
+    "run_id": "UNLEARN_3A_LR1e3_S2_20261204"
+  },
+  "Stronger recovered 1 (LR=0.001, steps=2)": {
+    "status": "SKIPPED_UPSTREAM_FAILED",
+    "run_id": "UNLEARN_3A_LR1e3_S2_20261204"
+  },
+  "Stronger unlearned 2 (LR=0.005, steps=5)": {
+    "status": "FAILED: Non-finite loss encountered during gradient-ascent unlearning (epoch=1, lr=0.005)",
+    "run_id": "UNLEARN_3B_LR5e3_S5_20261204"
+  },
+  "Stronger recovered 2 (LR=0.005, steps=5)": {
+    "status": "SKIPPED_UPSTREAM_FAILED",
+    "run_id": "UNLEARN_3B_LR5e3_S5_20261204"
+  }
+}
