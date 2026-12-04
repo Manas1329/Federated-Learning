@@ -6,7 +6,7 @@ from datetime import datetime
 
 from ..database.connection import get_db
 from ..core.config import settings
-from ..core.security import verify_password, create_access_token
+from ..core.security import verify_password, create_access_token, create_ws_ticket
 from ..core.dependencies import get_current_user
 from ..core.audit import get_audit_logger, AuditLogger
 from ..models.db_models import User, UserRole, Hospital
@@ -108,4 +108,20 @@ def get_current_user_info(
         "is_active": current_user.is_active,
         "last_login": current_user.last_login,
         "created_at": current_user.created_at
+    }
+
+
+@router.post("/ws-ticket")
+def issue_ws_ticket(
+    current_user: User = Depends(get_current_user),
+):
+    """Issue a short-lived, single-use WebSocket connection ticket."""
+    ticket = create_ws_ticket(
+        username=current_user.username,
+        role=current_user.role.value,
+        hospital_id=current_user.hospital_id,
+    )
+    return {
+        "ticket": ticket,
+        "expires_in_seconds": settings.WS_TICKET_EXPIRE_SECONDS,
     }

@@ -1,11 +1,11 @@
-from fastapi import Depends, HTTPException, status, Request
+from fastapi import Depends, HTTPException, status, Request, Header
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 from typing import Optional
 
 from ..database.connection import get_db
-from ..core.security import decode_access_token
-from ..models.db_models import User, UserRole, Hospital
+from ..core.security import decode_access_token, hash_agent_token
+from ..models.db_models import User, UserRole, Hospital, ClientAgent
 from ..core.audit import AuditLogger, get_audit_logger
 
 
@@ -110,3 +110,33 @@ async def get_current_user_from_cookie(
     if user is None or not user.is_active:
         return None
     return user
+
+
+async def get_authenticated_agent(
+    x_agent_token: Optional[str] = Header(None, alias="X-Agent-Token"),
+    db: Session = Depends(get_db),
+) -> ClientAgent:
+    """Authenticate a hospital client agent via X-Agent-Token header."""
+    if not x_agent_token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Missing agent credentials",
+        )
+    token_hash = hash_agent_token(x_agent_token)
+    agent = (
+        db.query(ClientAgent)
+        .filter(ClientAgent.agent_token_hash == token_hash)
+        .first()
+    )
+    if not agent or agent.revoked_at is not None or agent.status == "revoked":
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or revoked agent credentials",
+        )
+    hospital = db.query(Hospital).filter(Hospital.id == agent.hospital_id).first()
+    if not hospital or not hospital.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Hospital account is inactive",
+        )
+    return agent

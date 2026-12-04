@@ -2,6 +2,7 @@ import os
 import json as _json
 from fastapi import APIRouter, Depends, HTTPException, Request, status, BackgroundTasks, UploadFile, File, Form, Query, Body
 from fastapi.responses import FileResponse, StreamingResponse, Response
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from typing import List, Optional, Dict, Any
 from datetime import datetime, timedelta
@@ -198,6 +199,10 @@ def create_hospital(
     if existing_user:
         raise HTTPException(status_code=400, detail="Username already taken")
 
+    admin_email = (hospital_data.admin_email or "").strip() or None
+    if admin_email and db.query(User).filter(User.email == admin_email).first():
+        raise HTTPException(status_code=400, detail="Email already taken")
+
     hospital = Hospital(
         name=hospital_data.name,
         code=hospital_data.code,
@@ -218,7 +223,7 @@ def create_hospital(
 
     admin_user = User(
         username=hospital_data.admin_username,
-        email=hospital_data.admin_email,
+        email=admin_email,
         hashed_password=get_password_hash(hospital_data.admin_password),
         full_name=hospital_data.admin_full_name,
         role=UserRole.HOSPITAL,
@@ -226,7 +231,14 @@ def create_hospital(
         hospital_id=hospital.id
     )
     db.add(admin_user)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Hospital, username, or email already exists",
+        ) from exc
     db.refresh(hospital)
 
     audit.log_admin_action(
@@ -1288,3 +1300,149 @@ async def upload_admin_files(
         metadata={"saved": len(saved), "errors": errors}
     )
     return {"success": len(saved) > 0, "saved": saved, "errors": errors}
+
+
+# =====================================================================
+# Phase 2.1: Agent Provisioning & Deployment Orchestrator Endpoints
+# =====================================================================
+
+@router.get("/agents")
+def list_registered_agents(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    from ..models.db_models import ClientAgent
+    agents = db.query(ClientAgent).all()
+    return [
+        {
+            "id": a.id,
+            "hospital_id": a.hospital_id,
+            "agent_name": a.agent_name,
+            "status": a.status,
+            "tailscale_ip": a.tailscale_ip,
+            "dataset_version": a.dataset_version,
+            "last_heartbeat": a.last_heartbeat,
+            "revoked_at": a.revoked_at,
+        }
+        for a in agents
+    ]
+
+
+@router.post("/agents/provision")
+def provision_agent(
+    hospital_id: int,
+    agent_name: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    from ..models.db_models import ClientAgent
+    from ..core.security import generate_agent_token, hash_agent_token
+
+    hospital = db.query(Hospital).filter(Hospital.id == hospital_id).first()
+    if not hospital:
+        raise HTTPException(status_code=404, detail="Hospital not found")
+
+    plaintext_token = generate_agent_token()
+    agent = ClientAgent(
+        hospital_id=hospital.id,
+        agent_name=agent_name,
+        agent_token_hash=hash_agent_token(plaintext_token),
+        status="offline",
+    )
+    db.add(agent)
+    db.commit()
+    db.refresh(agent)
+    return {
+        "agent_id": agent.id,
+        "hospital_id": hospital.id,
+        "hospital_code": hospital.code,
+        "agent_name": agent.agent_name,
+        "plaintext_token": plaintext_token,
+        "note": "Store this token securely; it will not be shown again.",
+    }
+
+
+@router.post("/agents/{agent_id}/revoke")
+def revoke_agent(
+    agent_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    from ..models.db_models import ClientAgent
+    agent = db.query(ClientAgent).filter(ClientAgent.id == agent_id).first()
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+    agent.revoked_at = datetime.utcnow()
+    agent.status = "revoked"
+    db.commit()
+    return {"success": True, "agent_id": agent.id, "status": agent.status}
+
+
+@router.post("/experiments/orchestrate/start")
+async def orchestrate_experiment_start(
+    run_id: str,
+    experiment_name: str,
+    server_address: str,
+    num_rounds: int = 10,
+    target_clients: int = 3,
+    hospital_codes: str = "HOSP_A,HOSP_B,HOSP_C",
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    from ..models.db_models import ExperimentRun
+    from deployment.server.orchestrator import orchestrator
+    from deployment.shared.protocol import ExperimentState
+
+    active = (
+        db.query(ExperimentRun)
+        .filter(
+            ExperimentRun.status.in_([
+                ExperimentState.STARTING_SERVER.value,
+                ExperimentState.WAITING_FOR_CLIENTS.value,
+                ExperimentState.RUNNING.value,
+                ExperimentState.STOPPING.value,
+            ])
+        )
+        .first()
+    )
+    if active:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Experiment {active.run_id} is already active ({active.status}). Stop it first.",
+        )
+
+    run = orchestrator.create_experiment(
+        db=db,
+        run_id=run_id,
+        experiment_name=experiment_name,
+        num_rounds=num_rounds,
+    )
+    orchestrator.start_flower_server(db=db, run=run, target_clients=target_clients)
+    codes = [c.strip() for c in hospital_codes.split(",") if c.strip()]
+    delivery = await orchestrator.notify_agents_start(
+        db=db,
+        run=run,
+        hospital_codes=codes,
+        server_address=server_address,
+    )
+    return {
+        "run_id": run.run_id,
+        "status": run.status,
+        "notified_agents": delivery,
+    }
+
+
+@router.post("/experiments/orchestrate/stop")
+async def orchestrate_experiment_stop(
+    run_id: str,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    from ..models.db_models import ExperimentRun
+    from deployment.server.orchestrator import orchestrator
+
+    run = db.query(ExperimentRun).filter(ExperimentRun.run_id == run_id).first()
+    if not run:
+        raise HTTPException(status_code=404, detail="Experiment run not found")
+    updated = orchestrator.stop_experiment(db=db, run=run, interrupted=True)
+    return {"run_id": updated.run_id, "status": updated.status}

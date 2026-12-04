@@ -14,7 +14,7 @@ from sqlalchemy import inspect
 
 from .core.config import settings
 from .database.connection import Base, engine, SessionLocal
-from .routes import auth_routes, admin_routes, hospital_routes, view_routes, ws_routes
+from .routes import auth_routes, admin_routes, hospital_routes, view_routes, ws_routes, agent_routes
 from .core.audit import get_audit_logger, AuditLogger
 from .models.db_models import AuditEventType, SystemMetrics
 from .core.process_manager import get_process_manager
@@ -39,6 +39,11 @@ def ensure_db_initialized():
             print("✅ Seed complete.")
         except Exception as exc:
             print(f"⚠️  Seed failed during startup: {exc}")
+    else:
+        from .database.migrations import run_safe_migrations
+        created = run_safe_migrations(engine)
+        if created:
+            print(f"✅ Safe migration created new tables: {created}")
 
 
 @asynccontextmanager
@@ -79,10 +84,10 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=settings.ALLOWED_ORIGINS,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
 )
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -126,6 +131,7 @@ app.include_router(auth_routes.router)
 app.include_router(admin_routes.router)
 app.include_router(hospital_routes.router)
 app.include_router(ws_routes.router)
+app.include_router(agent_routes.router)
 
 
 @app.get("/api/processes")

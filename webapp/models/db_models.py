@@ -196,3 +196,58 @@ class SystemMetrics(Base):
     metric_name = Column(String(100), unique=True, nullable=False)
     metric_value = Column(Text)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+
+class ClientAgent(Base):
+    __tablename__ = "client_agents"
+
+    id = Column(Integer, primary_key=True, index=True)
+    hospital_id = Column(Integer, ForeignKey("hospitals.id"), nullable=False, index=True)
+    agent_name = Column(String(100), nullable=False)
+    agent_token_hash = Column(String(64), unique=True, nullable=False, index=True)
+    tailscale_ip = Column(String(64))
+    agent_version = Column(String(50))
+    status = Column(String(32), default="offline", nullable=False)  # offline, idle, training, error, revoked
+    last_heartbeat = Column(DateTime)
+    dataset_version = Column(String(64))
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    revoked_at = Column(DateTime, nullable=True)
+
+    hospital = relationship("Hospital")
+    sessions = relationship("AgentSession", back_populates="agent")
+
+
+class AgentSession(Base):
+    __tablename__ = "agent_sessions"
+
+    id = Column(Integer, primary_key=True, index=True)
+    agent_id = Column(Integer, ForeignKey("client_agents.id"), nullable=False, index=True)
+    session_id = Column(String(64), unique=True, nullable=False, index=True)
+    connected_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    disconnected_at = Column(DateTime, nullable=True)
+    last_heartbeat = Column(DateTime, default=datetime.utcnow, nullable=False)
+    status = Column(String(32), default="active", nullable=False)  # active, disconnected, expired
+
+    agent = relationship("ClientAgent", back_populates="sessions")
+
+
+class ExperimentRun(Base):
+    __tablename__ = "experiment_runs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    run_id = Column(String(64), unique=True, nullable=False, index=True)
+    experiment_name = Column(String(128))
+    training_mode = Column(String(32), default="warm_start", nullable=False)
+    status = Column(String(32), default="pending", nullable=False)  # pending, running, completed, failed, interrupted
+    config_json = Column(Text)
+    num_rounds = Column(Integer, default=10, nullable=False)
+    current_round = Column(Integer, default=0, nullable=False)
+    best_round = Column(Integer, nullable=True)
+    best_val_loss = Column(Float, nullable=True)
+    best_val_accuracy = Column(Float, nullable=True)
+    approval_status = Column(String(32), default="pending", nullable=False)  # pending, approved, rejected
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    started_at = Column(DateTime, nullable=True)
+    completed_at = Column(DateTime, nullable=True)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)

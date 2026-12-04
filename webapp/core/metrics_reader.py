@@ -208,8 +208,20 @@ class MetricsReader:
     def get_training_curve_data(self, suffix: Optional[str] = None) -> Dict[str, Any]:
         if suffix is None:
             suffix = self.get_active_suffix_from_env()
-        global_metrics = self.read_global_metrics(suffix)
-        round_info = self.read_round_info(suffix)
+        try:
+            global_metrics = self.read_global_metrics(suffix)
+            round_info = self.read_round_info(suffix)
+        except FileNotFoundError:
+            return {
+                "suffix": suffix,
+                "status": "unavailable",
+                "message": "The selected run's results directory is missing. Restore the run output or correct the active-run pointer.",
+                "rounds": [],
+                "accuracies": [],
+                "losses": [],
+                "latest": None,
+                "round_info": [],
+            }
         return {
             "suffix": suffix,
             "rounds": [m.round for m in global_metrics],
@@ -219,7 +231,7 @@ class MetricsReader:
                 "round": global_metrics[-1].round if global_metrics else 0,
                 "accuracy": global_metrics[-1].accuracy_percent if global_metrics else 0,
                 "loss": global_metrics[-1].loss if global_metrics else 0
-            },
+            } if global_metrics else None,
             "round_info": [
                 {
                     "round": r.round,
@@ -235,7 +247,21 @@ class MetricsReader:
                                      suffix: Optional[str] = None) -> Dict[str, Any]:
         if suffix is None:
             suffix = self.get_active_suffix_from_env()
-        client_metrics = self.read_client_metrics(suffix, hospital_code)
+        try:
+            client_metrics = self.read_client_metrics(suffix, hospital_code)
+        except FileNotFoundError:
+            return {
+                "suffix": suffix,
+                "hospital_code": hospital_code,
+                "status": "unavailable",
+                "message": "The selected run's results directory is missing. Restore the run output or correct the active-run pointer.",
+                "rounds": [],
+                "training_times": [],
+                "accuracies": [],
+                "losses": [],
+                "payload_sizes_mb": [],
+                "quantized_sizes_mb": [],
+            }
         training_rows = [r for r in client_metrics if r.record_type == "training"]
         eval_rows = [r for r in client_metrics if r.record_type == "evaluation"]
         rounds_seen = sorted(set(r.round for r in client_metrics))

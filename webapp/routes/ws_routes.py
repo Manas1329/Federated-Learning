@@ -6,7 +6,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Depends, Query
 from sqlalchemy.orm import Session
 
 from ..database.connection import get_db
-from ..core.security import decode_access_token
+from ..core.security import decode_access_token, consume_ws_ticket
 from ..core.process_manager import get_process_manager, ProcessManager, ProcessInfo
 from ..core.metrics_reader import get_metrics_reader, MetricsReader
 from ..models.db_models import User, UserRole
@@ -144,14 +144,26 @@ def _setup_process_callbacks():
 _setup_process_callbacks()
 
 
-def _get_user_from_token(token: Optional[str], db: Session) -> Optional[User]:
-    if not token:
-        return None
-    token = token.replace("Bearer ", "")
-    payload = decode_access_token(token)
-    if not payload:
-        return None
-    username = payload.get("sub")
+def _authenticate_ws(
+    websocket: WebSocket,
+    ticket: Optional[str],
+    token: Optional[str],
+    db: Session
+) -> Optional[User]:
+    """Authenticate WebSocket via single-use ticket (preferred) or Bearer token."""
+    username = None
+    if ticket:
+        ticket_data = consume_ws_ticket(ticket)
+        if ticket_data:
+            username = ticket_data.get("sub")
+    else:
+        auth_header = websocket.headers.get("authorization", "")
+        raw_token = auth_header.replace("Bearer ", "").strip() if auth_header else (token or "").replace("Bearer ", "").strip()
+        if raw_token:
+            payload = decode_access_token(raw_token)
+            if payload:
+                username = payload.get("sub")
+
     if not username:
         return None
     user = db.query(User).filter(User.username == username).first()
@@ -163,10 +175,11 @@ def _get_user_from_token(token: Optional[str], db: Session) -> Optional[User]:
 @router.websocket("/ws/admin")
 async def websocket_admin(
     websocket: WebSocket,
+    ticket: Optional[str] = Query(None),
     token: Optional[str] = Query(None),
     db: Session = Depends(get_db)
 ):
-    user = _get_user_from_token(token, db)
+    user = _authenticate_ws(websocket, ticket, token, db)
     if not user or user.role != UserRole.ADMIN:
         await websocket.close(code=4001, reason="Unauthorized")
         return
@@ -215,10 +228,11 @@ async def websocket_admin(
 async def websocket_hospital(
     websocket: WebSocket,
     hospital_id: int,
+    ticket: Optional[str] = Query(None),
     token: Optional[str] = Query(None),
     db: Session = Depends(get_db)
 ):
-    user = _get_user_from_token(token, db)
+    user = _authenticate_ws(websocket, ticket, token, db)
     if not user or user.role != UserRole.HOSPITAL or user.hospital_id != hospital_id:
         await websocket.close(code=4001, reason="Unauthorized")
         return
@@ -272,10 +286,11 @@ async def websocket_hospital(
 async def websocket_process(
     websocket: WebSocket,
     process_id: str,
+    ticket: Optional[str] = Query(None),
     token: Optional[str] = Query(None),
     db: Session = Depends(get_db)
 ):
-    user = _get_user_from_token(token, db)
+    user = _authenticate_ws(websocket, ticket, token, db)
     if not user:
         await websocket.close(code=4001, reason="Unauthorized")
         return

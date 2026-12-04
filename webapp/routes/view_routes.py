@@ -1,8 +1,10 @@
+import os
 from fastapi import APIRouter, Depends, Request, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 from pathlib import Path
+from inspect import signature
 
 from ..database.connection import get_db
 from ..core.dependencies import get_current_user_from_cookie
@@ -11,8 +13,16 @@ from ..models.db_models import User, UserRole
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
+_TEMPLATE_RESPONSE_TAKES_REQUEST = "request" in signature(templates.TemplateResponse).parameters
 
 router = APIRouter(tags=["Views"])
+
+
+def _template_response(request: Request, name: str, context: dict):
+    template_context = {**context, "request": request}
+    if _TEMPLATE_RESPONSE_TAKES_REQUEST:
+        return templates.TemplateResponse(request=request, name=name, context=template_context)
+    return templates.TemplateResponse(name, template_context)
 
 
 def _ensure_role(current_user, required_role: str):
@@ -27,11 +37,10 @@ def _ensure_role(current_user, required_role: str):
 
 @router.get("/", response_class=HTMLResponse)
 async def root(request: Request, current_user: User = Depends(get_current_user_from_cookie)):
-    if not current_user:
-        return RedirectResponse(url="/login")
-    if current_user.role == UserRole.ADMIN:
-        return RedirectResponse(url="/admin/dashboard")
-    return RedirectResponse(url="/hospital/dashboard")
+    frontend_url = os.getenv("FRONTEND_URL", "").strip()
+    if not frontend_url:
+        frontend_url = str(request.url.replace(port=5173, path="/", query="", fragment=""))
+    return RedirectResponse(url=frontend_url)
 
 
 @router.get("/login", response_class=HTMLResponse)
@@ -40,7 +49,7 @@ async def login_page(request: Request, current_user: User = Depends(get_current_
         if current_user.role == UserRole.ADMIN:
             return RedirectResponse(url="/admin/dashboard")
         return RedirectResponse(url="/hospital/dashboard")
-    return templates.TemplateResponse("login.html", {"request": request})
+    return _template_response(request, "login.html", {})
 
 
 @router.get("/admin")
@@ -55,8 +64,7 @@ async def admin_dashboard(
 ):
     if not _ensure_role(current_user, "admin"):
         return RedirectResponse(url="/login")
-    return templates.TemplateResponse("admin_dashboard.html", {
-        "request": request,
+    return _template_response(request, "admin_dashboard.html", {
         "user": current_user,
         "current_datetime": getattr(request.state, "current_datetime", "")
     })
@@ -69,8 +77,7 @@ async def admin_hospitals(
 ):
     if not _ensure_role(current_user, "admin"):
         return RedirectResponse(url="/login")
-    return templates.TemplateResponse("admin_hospitals.html", {
-        "request": request,
+    return _template_response(request, "admin_hospitals.html", {
         "user": current_user
     })
 
@@ -82,8 +89,7 @@ async def admin_global_model(
 ):
     if not _ensure_role(current_user, "admin"):
         return RedirectResponse(url="/login")
-    return templates.TemplateResponse("admin_global_model.html", {
-        "request": request,
+    return _template_response(request, "admin_global_model.html", {
         "user": current_user
     })
 
@@ -95,8 +101,7 @@ async def admin_training(
 ):
     if not _ensure_role(current_user, "admin"):
         return RedirectResponse(url="/login")
-    return templates.TemplateResponse("admin_training.html", {
-        "request": request,
+    return _template_response(request, "admin_training.html", {
         "user": current_user
     })
 
@@ -108,8 +113,7 @@ async def admin_trust(
 ):
     if not _ensure_role(current_user, "admin"):
         return RedirectResponse(url="/login")
-    return templates.TemplateResponse("admin_trust.html", {
-        "request": request,
+    return _template_response(request, "admin_trust.html", {
         "user": current_user
     })
 
@@ -121,8 +125,7 @@ async def admin_unlearning(
 ):
     if not _ensure_role(current_user, "admin"):
         return RedirectResponse(url="/login")
-    return templates.TemplateResponse("admin_unlearning.html", {
-        "request": request,
+    return _template_response(request, "admin_unlearning.html", {
         "user": current_user
     })
 
@@ -134,8 +137,7 @@ async def admin_audit(
 ):
     if not _ensure_role(current_user, "admin"):
         return RedirectResponse(url="/login")
-    return templates.TemplateResponse("admin_audit.html", {
-        "request": request,
+    return _template_response(request, "admin_audit.html", {
         "user": current_user
     })
 
@@ -147,8 +149,7 @@ async def admin_settings(
 ):
     if not _ensure_role(current_user, "admin"):
         return RedirectResponse(url="/login")
-    return templates.TemplateResponse("admin_settings.html", {
-        "request": request,
+    return _template_response(request, "admin_settings.html", {
         "user": current_user
     })
 
@@ -160,8 +161,7 @@ async def admin_operations(
 ):
     if not _ensure_role(current_user, "admin"):
         return RedirectResponse(url="/login")
-    return templates.TemplateResponse("admin_operations.html", {
-        "request": request,
+    return _template_response(request, "admin_operations.html", {
         "user": current_user
     })
 
@@ -173,8 +173,7 @@ async def admin_outputs(
 ):
     if not _ensure_role(current_user, "admin"):
         return RedirectResponse(url="/login")
-    return templates.TemplateResponse("admin_outputs.html", {
-        "request": request,
+    return _template_response(request, "admin_outputs.html", {
         "user": current_user
     })
 
@@ -186,8 +185,7 @@ async def admin_experiments(
 ):
     if not _ensure_role(current_user, "admin"):
         return RedirectResponse(url="/login")
-    return templates.TemplateResponse("admin_experiments.html", {
-        "request": request,
+    return _template_response(request, "admin_experiments.html", {
         "user": current_user
     })
 
@@ -204,8 +202,7 @@ async def hospital_dashboard(
 ):
     if not _ensure_role(current_user, "hospital"):
         return RedirectResponse(url="/login")
-    return templates.TemplateResponse("hospital_dashboard.html", {
-        "request": request,
+    return _template_response(request, "hospital_dashboard.html", {
         "user": current_user
     })
 
@@ -217,8 +214,7 @@ async def hospital_training(
 ):
     if not _ensure_role(current_user, "hospital"):
         return RedirectResponse(url="/login")
-    return templates.TemplateResponse("hospital_training.html", {
-        "request": request,
+    return _template_response(request, "hospital_training.html", {
         "user": current_user
     })
 
@@ -230,8 +226,7 @@ async def hospital_performance(
 ):
     if not _ensure_role(current_user, "hospital"):
         return RedirectResponse(url="/login")
-    return templates.TemplateResponse("hospital_performance.html", {
-        "request": request,
+    return _template_response(request, "hospital_performance.html", {
         "user": current_user
     })
 
@@ -243,8 +238,7 @@ async def hospital_privacy(
 ):
     if not _ensure_role(current_user, "hospital"):
         return RedirectResponse(url="/login")
-    return templates.TemplateResponse("hospital_privacy.html", {
-        "request": request,
+    return _template_response(request, "hospital_privacy.html", {
         "user": current_user
     })
 
@@ -256,8 +250,7 @@ async def hospital_unlearning(
 ):
     if not _ensure_role(current_user, "hospital"):
         return RedirectResponse(url="/login")
-    return templates.TemplateResponse("hospital_unlearning.html", {
-        "request": request,
+    return _template_response(request, "hospital_unlearning.html", {
         "user": current_user
     })
 
@@ -269,8 +262,7 @@ async def hospital_activity(
 ):
     if not _ensure_role(current_user, "hospital"):
         return RedirectResponse(url="/login")
-    return templates.TemplateResponse("hospital_activity.html", {
-        "request": request,
+    return _template_response(request, "hospital_activity.html", {
         "user": current_user
     })
 
@@ -282,8 +274,7 @@ async def hospital_settings(
 ):
     if not _ensure_role(current_user, "hospital"):
         return RedirectResponse(url="/login")
-    return templates.TemplateResponse("hospital_settings.html", {
-        "request": request,
+    return _template_response(request, "hospital_settings.html", {
         "user": current_user
     })
 
@@ -295,7 +286,6 @@ async def hospital_outputs(
 ):
     if not _ensure_role(current_user, "hospital"):
         return RedirectResponse(url="/login")
-    return templates.TemplateResponse("hospital_outputs.html", {
-        "request": request,
+    return _template_response(request, "hospital_outputs.html", {
         "user": current_user
     })
