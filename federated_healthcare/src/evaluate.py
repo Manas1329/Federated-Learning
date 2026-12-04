@@ -40,7 +40,7 @@ import sys
 # Ensure 'src' package is importable regardless of where the script is run from
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from paths import resolve_data_path, MODELS_DIR, PLOTS_DIR, REPORTS_DIR
+from paths import resolve_data_path, MODELS_DIR, PLOTS_DIR, REPORTS_DIR, RUNS_MODELS_DIR, APPROVED_MODELS_DIR
 
 from model import ChestCNN
 from utils import load_hospital_data
@@ -66,12 +66,26 @@ elif USE_QUANTIZATION:
 else:
     SUFFIX = "a_pure"
 
-MODEL_PATH = MODELS_DIR / f"global_model_{SUFFIX}.pth"
+RUN_ID = os.environ.get("RUN_ID", "").strip() or SUFFIX
 
-OUTPUT_DIR = PLOTS_DIR / SUFFIX
+_run_best = RUNS_MODELS_DIR / RUN_ID / "best_model.pth"
+_run_final = RUNS_MODELS_DIR / RUN_ID / "final_model.pth"
+_legacy_model = MODELS_DIR / f"global_model_{SUFFIX}.pth"
+_approved_model = APPROVED_MODELS_DIR / "global_model.pth"
+
+if _run_best.exists():
+    MODEL_PATH = _run_best
+elif _run_final.exists():
+    MODEL_PATH = _run_final
+elif _legacy_model.exists():
+    MODEL_PATH = _legacy_model
+else:
+    MODEL_PATH = _approved_model
+
+OUTPUT_DIR = PLOTS_DIR / RUN_ID
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
-REPORT_PATH = REPORTS_DIR / f"classification_report_{SUFFIX}.md"
+REPORT_PATH = REPORTS_DIR / f"classification_report_{RUN_ID}.md"
 
 # -------------------------------
 # Load Model

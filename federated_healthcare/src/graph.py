@@ -28,11 +28,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from paths import RESULTS_DIR, PLOTS_DIR, resolve_run_results_dir
 
-RESULTS_DIR_SUFFIX = resolve_run_results_dir(SUFFIX)
-PLOTS_DIR_SUFFIX = PLOTS_DIR / SUFFIX
+RUN_ID = os.environ.get("RUN_ID", "").strip() or SUFFIX
+RESULTS_DIR_SUFFIX = (RESULTS_DIR / RUN_ID) if (RESULTS_DIR / RUN_ID).is_dir() else resolve_run_results_dir(SUFFIX)
+PLOTS_DIR_SUFFIX = PLOTS_DIR / RUN_ID
 PLOTS_DIR_SUFFIX.mkdir(parents=True, exist_ok=True)
 
-metrics_path = RESULTS_DIR_SUFFIX / f"metrics_{SUFFIX}.csv"
+metrics_path = RESULTS_DIR_SUFFIX / "round_metrics.csv"
+if not metrics_path.exists():
+    metrics_path = RESULTS_DIR_SUFFIX / f"metrics_{SUFFIX}.csv"
 
 if not os.path.exists(metrics_path):
     print(f"Metrics file not found: {metrics_path}")

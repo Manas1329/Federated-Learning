@@ -99,7 +99,7 @@ if __name__ == "__main__":
 
     # 2. Import the data loader function from your client script
     # This matches the function used in your client.py
-    from client import load_partitions
+    from utils import load_partitions
 
     print("Loading Hospital datasets...")
 

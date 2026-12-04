@@ -2,7 +2,7 @@ import os, sys, subprocess, time, threading
 from pathlib import Path
 import torch
 
-PROJECT_ROOT = Path(r"c:\Users\Public\Documents\Major Project\Federated-Learning")
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
 SRC_DIR = PROJECT_ROOT / "federated_healthcare" / "src"
 MODELS_DIR = PROJECT_ROOT / "federated_healthcare" / "models"
 sys.path.insert(0, str(SRC_DIR))
@@ -165,8 +165,8 @@ banner("Phase 1 complete. Model: " + str(ABC_MODEL))
 # =========================================================
 banner("PHASE 2 - Gradient-Ascent Unlearning of Hospital B")
 
-from unlearn_baseline import execute_baseline_unlearning
-from client import load_partitions
+from federated_healthcare.src.unlearn_baseline import execute_baseline_unlearning
+from federated_healthcare.src.utils import load_partitions
 import numpy as np
 from sklearn.metrics import accuracy_score
 
@@ -189,7 +189,7 @@ torch.save(unlearned_model.state_dict(), str(UNLEARNED_PATH))
 print("Unlearned model saved: " + str(UNLEARNED_PATH))
 
 # Quick accuracy check on Hospital B (expect degraded)
-from src.device_utils import get_device
+from federated_healthcare.src.device_utils import get_device
 device = get_device()
 unlearned_model.eval().to(device)
 preds, labs = [], []

@@ -33,7 +33,7 @@ REPORTS_DIR = DASHBOARD_DIR / "classification_reports"
 # Periodic Retraining Directories
 APPROVED_MODELS_DIR = MODELS_DIR / "approved"
 RUNS_MODELS_DIR = MODELS_DIR / "runs"
-RUNS_RESULTS_DIR = RESULTS_DIR / "runs"
+RUNS_RESULTS_DIR = RESULTS_DIR
 
 # Ensure core directories exist
 MODELS_DIR.mkdir(parents=True, exist_ok=True)
