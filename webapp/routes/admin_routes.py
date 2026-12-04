@@ -1,5 +1,6 @@
 import os
 import json as _json
+import re
 from fastapi import APIRouter, Depends, HTTPException, Request, status, BackgroundTasks, UploadFile, File, Form, Query, Body
 from fastapi.responses import FileResponse, StreamingResponse, Response
 from sqlalchemy.exc import IntegrityError
@@ -943,19 +944,38 @@ def get_settings(
     rs: RuntimeSettingsStore = get_runtime_settings()
     active = rs.get_all()
     defaults = {
+        "TRAINING_MODE": os.environ.get("TRAINING_MODE", "warm_start").strip().lower() or "warm_start",
+        "INIT_MODEL_PATH": os.environ.get("INIT_MODEL_PATH", "").strip(),
+        "RUN_ID": os.environ.get("RUN_ID", "").strip() or "FL-A-20261202-04",
+        "EXPERIMENT_SEED": int(os.environ.get("EXPERIMENT_SEED", "20261202")),
+        "SPLIT_SEED": int(os.environ.get("SPLIT_SEED", "42")),
+        "TRAIN_RATIO": float(os.environ.get("TRAIN_RATIO", "0.70")),
+        "VALIDATION_RATIO": float(os.environ.get("VALIDATION_RATIO", "0.15")),
+        "TEST_RATIO": float(os.environ.get("TEST_RATIO", "0.15")),
         "USE_QUANTIZATION": settings.USE_QUANTIZATION,
-        "USE_DP": settings.USE_DP,
+        "USE_DP": os.environ.get("USE_DP", "1") == "1",
         "DP_EPSILON": settings.DP_EPSILON,
-        "NUM_ROUNDS": settings.TOTAL_ROUNDS,
+        "NUM_ROUNDS": int(os.environ.get("NUM_ROUNDS", "10")),
+        "MIN_ROUNDS": int(os.environ.get("MIN_ROUNDS", "5")),
+        "LOCAL_EPOCHS": int(os.environ.get("LOCAL_EPOCHS", "2")),
+        "BATCH_SIZE": int(os.environ.get("BATCH_SIZE", "4")),
+        "LEARNING_RATE": float(os.environ.get("LEARNING_RATE", "0.001")),
         "FORCE_CPU": os.environ.get("FORCE_CPU", "0") == "1",
         "FL_SERVER_ADDRESS": settings.FL_SERVER_ADDRESS,
         "TARGET_CLIENTS": int(os.environ.get("TARGET_CLIENTS", "3")),
         "MIN_CLIENTS": int(os.environ.get("MIN_CLIENTS", "2")),
         "EXPERIMENT_TIMEOUT_SEC": int(os.environ.get("EXPERIMENT_TIMEOUT_SEC", "600")),
+        "EARLY_STOPPING_ENABLED": os.environ.get("EARLY_STOPPING_ENABLED", "1").strip().lower() in ("1", "true"),
+        "EARLY_STOPPING_PATIENCE": int(os.environ.get("EARLY_STOPPING_PATIENCE", "5")),
+        "EARLY_STOPPING_MIN_DELTA": float(os.environ.get("EARLY_STOPPING_MIN_DELTA", "0.001")),
+        "DP_NOISE_MULTIPLIER": float(os.environ.get("DP_NOISE_MULTIPLIER", "1.0")),
+        "DP_MAX_GRAD_NORM": float(os.environ.get("DP_MAX_GRAD_NORM", "1.0")),
+        "DP_DELTA": float(os.environ.get("DP_DELTA", "1e-5")),
+        "DP_ACCOUNTANT": os.environ.get("DP_ACCOUNTANT", "prv").strip().lower() or "prv",
         "ADAPTIVE_DROPOUT_ENABLED": True,
         "FIXED_DEADLINE_CONTROL": False,
-        "DROPOUT_HARD_DEADLINE": 60.0,
-        "ROUND_TIMEOUT": 300.0
+        "DROPOUT_HARD_DEADLINE": float(os.environ.get("DROPOUT_HARD_DEADLINE", "180")),
+        "ROUND_TIMEOUT": float(os.environ.get("ROUND_TIMEOUT", "1800"))
     }
     merged = {}
     for k, dv in defaults.items():
@@ -974,15 +994,34 @@ class SettingsUpdateRequest(BaseModel):
 
 
 _SETTINGS_VALIDATION = {
+    "TRAINING_MODE": lambda v: isinstance(v, str) and v in {"warm_start", "fresh"},
+    "INIT_MODEL_PATH": lambda v: isinstance(v, str) and len(v) <= 1024 and not any(c in v for c in ("\x00", "\n", "\r")),
+    "RUN_ID": lambda v: isinstance(v, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", v) is not None and v not in {".", ".."},
+    "EXPERIMENT_SEED": lambda v: isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 4294967295,
+    "SPLIT_SEED": lambda v: isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 4294967295,
+    "TRAIN_RATIO": lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and 0 < v < 1,
+    "VALIDATION_RATIO": lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and 0 < v < 1,
+    "TEST_RATIO": lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and 0 < v < 1,
     "USE_QUANTIZATION": lambda v: isinstance(v, bool),
     "USE_DP": lambda v: isinstance(v, bool),
     "DP_EPSILON": lambda v: isinstance(v, (int, float)) and v > 0,
     "NUM_ROUNDS": lambda v: isinstance(v, int) and 1 <= v <= 500,
+    "MIN_ROUNDS": lambda v: isinstance(v, int) and 1 <= v <= 500,
+    "LOCAL_EPOCHS": lambda v: isinstance(v, int) and 1 <= v <= 50,
+    "BATCH_SIZE": lambda v: isinstance(v, int) and 1 <= v <= 256,
+    "LEARNING_RATE": lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and 0 < v <= 1,
     "FORCE_CPU": lambda v: isinstance(v, bool),
     "FL_SERVER_ADDRESS": lambda v: isinstance(v, str) and 1 <= len(v) <= 200,
     "TARGET_CLIENTS": lambda v: isinstance(v, int) and 1 <= v <= 50,
     "MIN_CLIENTS": lambda v: isinstance(v, int) and 1 <= v <= 50,
     "EXPERIMENT_TIMEOUT_SEC": lambda v: isinstance(v, int) and 60 <= v <= 7200,
+    "EARLY_STOPPING_ENABLED": lambda v: isinstance(v, bool),
+    "EARLY_STOPPING_PATIENCE": lambda v: isinstance(v, int) and 1 <= v <= 500,
+    "EARLY_STOPPING_MIN_DELTA": lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0,
+    "DP_NOISE_MULTIPLIER": lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and 0 < v <= 10,
+    "DP_MAX_GRAD_NORM": lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and 0 < v <= 20,
+    "DP_DELTA": lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and 0 < v < 1,
+    "DP_ACCOUNTANT": lambda v: isinstance(v, str) and v in {"prv", "rdp"},
     "ADAPTIVE_DROPOUT_ENABLED": lambda v: isinstance(v, bool),
     "FIXED_DEADLINE_CONTROL": lambda v: isinstance(v, bool),
     "DROPOUT_HARD_DEADLINE": lambda v: isinstance(v, (int, float)) and v >= 1,
@@ -1001,7 +1040,7 @@ def update_settings(
     validated: Dict[str, Any] = {}
     for k, v in (update_req.values or {}).items():
         if k not in _SETTINGS_VALIDATION:
-            continue
+            raise HTTPException(status_code=400, detail=f"Unknown setting: {k}")
         validator = _SETTINGS_VALIDATION[k]
         try:
             if not validator(v):
@@ -1011,6 +1050,23 @@ def update_settings(
         except Exception:
             raise HTTPException(status_code=400, detail=f"Invalid type for {k}")
         validated[k] = v
+    effective = {
+        "TRAIN_RATIO": float(os.environ.get("TRAIN_RATIO", "0.70")),
+        "VALIDATION_RATIO": float(os.environ.get("VALIDATION_RATIO", "0.15")),
+        "TEST_RATIO": float(os.environ.get("TEST_RATIO", "0.15")),
+        "NUM_ROUNDS": int(os.environ.get("NUM_ROUNDS", "10")),
+        "MIN_ROUNDS": int(os.environ.get("MIN_ROUNDS", "5")),
+        "TARGET_CLIENTS": int(os.environ.get("TARGET_CLIENTS", "3")),
+        "MIN_CLIENTS": int(os.environ.get("MIN_CLIENTS", "2")),
+    }
+    effective.update(rs.get_all())
+    effective.update(validated)
+    if not abs(effective["TRAIN_RATIO"] + effective["VALIDATION_RATIO"] + effective["TEST_RATIO"] - 1.0) <= 1e-6:
+        raise HTTPException(status_code=400, detail="Train, validation, and test ratios must sum to 1.")
+    if effective["MIN_ROUNDS"] > effective["NUM_ROUNDS"]:
+        raise HTTPException(status_code=400, detail="Minimum rounds cannot exceed total rounds.")
+    if effective["MIN_CLIENTS"] > effective["TARGET_CLIENTS"]:
+        raise HTTPException(status_code=400, detail="Minimum clients cannot exceed target clients.")
     try:
         rs.update(validated, persist=True)
     except Exception as e:
@@ -1018,8 +1074,7 @@ def update_settings(
     audit.log_admin_action(
         current_user,
         f"Updated system settings: {sorted(validated.keys())}",
-        request,
-        metadata={"keys": list(validated.keys())}
+        request
     )
     return {"success": True, "message": "Settings saved and will apply to next subprocess launch.", "updated": validated}
 
@@ -1244,8 +1299,7 @@ def launch_process_by_type(
     audit.log_admin_action(
         current_user,
         f"Launched {definition.title} ({process_type}) via generic launcher",
-        request,
-        metadata={"process_type": process_type, "params": sorted(kwargs.keys())}
+        request
     )
     return ProcessActionResponse(
         success=True,
@@ -1296,8 +1350,7 @@ async def upload_admin_files(
     audit.log_admin_action(
         current_user,
         f"Uploaded {len(saved)} file(s) to admin workspace (errors={len(errors)})",
-        request,
-        metadata={"saved": len(saved), "errors": errors}
+        request
     )
     return {"success": len(saved) > 0, "saved": saved, "errors": errors}
 
@@ -1446,3 +1499,267 @@ async def orchestrate_experiment_stop(
         raise HTTPException(status_code=404, detail="Experiment run not found")
     updated = orchestrator.stop_experiment(db=db, run=run, interrupted=True)
     return {"run_id": updated.run_id, "status": updated.status}
+
+
+# =====================================================================
+# Phase 3D: System Configuration & Hospital Lifecycle Endpoints
+# =====================================================================
+
+@router.get("/system-config")
+def get_admin_system_config(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    from ..core.config_manager import get_system_config
+    return get_system_config(db)
+
+
+@router.put("/system-config")
+def update_admin_system_config(
+    payload: dict,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin),
+    audit: AuditLogger = Depends(get_audit_logger),
+):
+    from ..core.config_manager import update_system_config
+
+    updates = payload.get("updates", {})
+    expected_versions = payload.get("expected_versions")
+    if not isinstance(updates, dict):
+        raise HTTPException(status_code=400, detail="'updates' must be a JSON object")
+
+    try:
+        updated_keys, restart_required = update_system_config(
+            db=db,
+            updates=updates,
+            admin_username=current_user.username,
+            expected_versions=expected_versions,
+        )
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+    except RuntimeError as re_err:
+        raise HTTPException(status_code=409, detail=str(re_err))
+
+    audit.log_admin_action(
+        current_user,
+        f"Updated system configuration keys: {', '.join(updated_keys) or 'none'}",
+        request,
+    )
+    return {
+        "success": True,
+        "updated_keys": updated_keys,
+        "restart_required_keys": restart_required,
+    }
+
+
+@router.post("/hospitals/{hospital_id}/deactivate")
+def deactivate_hospital(
+    hospital_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin),
+    audit: AuditLogger = Depends(get_audit_logger),
+):
+    from ..models.db_models import AgentSession, ClientAgent, ExperimentParticipant, ExperimentRun
+
+    hospital = db.query(Hospital).filter(Hospital.id == hospital_id).first()
+    if not hospital:
+        raise HTTPException(status_code=404, detail="Hospital not found")
+
+    # Block if participating in an active experiment
+    active_runs = (
+        db.query(ExperimentRun)
+        .filter(
+            ExperimentRun.status.in_(
+                ["STARTING_SERVER", "WAITING_FOR_CLIENTS", "RUNNING", "STOPPING"]
+            )
+        )
+        .all()
+    )
+    for r in active_runs:
+        part = (
+            db.query(ExperimentParticipant)
+            .filter(
+                ExperimentParticipant.run_id == r.run_id,
+                ExperimentParticipant.hospital_code == hospital.code,
+            )
+            .first()
+        )
+        if part:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Cannot deactivate {hospital.name} while participating in active experiment {r.run_id}.",
+            )
+
+    # Block if an active agent session is currently connected
+    agents = db.query(ClientAgent).filter(ClientAgent.hospital_id == hospital.id).all()
+    for a in agents:
+        active_sess = (
+            db.query(AgentSession)
+            .filter(AgentSession.agent_id == a.id, AgentSession.status == "active")
+            .first()
+        )
+        if active_sess:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Cannot deactivate {hospital.name} while agent '{a.agent_name}' has an active session.",
+            )
+
+    # Revoke all agent credentials for this hospital
+    now = datetime.utcnow()
+    for a in agents:
+        a.revoked_at = now
+        a.status = "revoked"
+
+    hospital.is_active = False
+    db.commit()
+
+    audit.log_admin_action(
+        current_user,
+        f"Deactivated hospital {hospital.name} ({hospital.code}) and revoked {len(agents)} agent(s); historical records preserved.",
+        request,
+    )
+    return {
+        "success": True,
+        "hospital_id": hospital.id,
+        "is_active": hospital.is_active,
+        "revoked_agents": len(agents),
+    }
+
+
+@router.post("/hospitals/{hospital_id}/reactivate")
+def reactivate_hospital(
+    hospital_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin),
+    audit: AuditLogger = Depends(get_audit_logger),
+):
+    hospital = db.query(Hospital).filter(Hospital.id == hospital_id).first()
+    if not hospital:
+        raise HTTPException(status_code=404, detail="Hospital not found")
+    hospital.is_active = True
+    db.commit()
+    audit.log_admin_action(
+        current_user,
+        f"Reactivated hospital {hospital.name} ({hospital.code}). Revoked agent tokens remain revoked.",
+        request,
+    )
+    return {"success": True, "hospital_id": hospital.id, "is_active": hospital.is_active}
+
+
+@router.delete("/hospitals/{hospital_id}")
+def delete_hospital(
+    hospital_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin),
+    audit: AuditLogger = Depends(get_audit_logger),
+):
+    from ..models.db_models import (
+        AgentSession,
+        ClientAgent,
+        ExperimentParticipant,
+        ExperimentRun,
+        HospitalModelSync,
+    )
+
+    hospital = db.query(Hospital).filter(Hospital.id == hospital_id).first()
+    if not hospital:
+        raise HTTPException(status_code=404, detail="Hospital not found")
+
+    active_runs = (
+        db.query(ExperimentRun)
+        .filter(
+            ExperimentRun.status.in_(
+                ["STARTING_SERVER", "WAITING_FOR_CLIENTS", "RUNNING", "STOPPING"]
+            )
+        )
+        .all()
+    )
+    for run in active_runs:
+        participant = (
+            db.query(ExperimentParticipant)
+            .filter(
+                ExperimentParticipant.run_id == run.run_id,
+                ExperimentParticipant.hospital_code == hospital.code,
+            )
+            .first()
+        )
+        if participant:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Cannot delete {hospital.name} while participating in active experiment {run.run_id}.",
+            )
+
+    agents = db.query(ClientAgent).filter(ClientAgent.hospital_id == hospital.id).all()
+    agent_ids = [agent.id for agent in agents]
+    if agent_ids:
+        active_session = (
+            db.query(AgentSession)
+            .filter(
+                AgentSession.agent_id.in_(agent_ids),
+                AgentSession.status == "active",
+            )
+            .first()
+        )
+        if active_session:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Cannot delete {hospital.name} while an agent session is active.",
+            )
+
+    hospital_users = db.query(User.id).filter(User.hospital_id == hospital.id).all()
+    user_ids = [user_id for (user_id,) in hospital_users]
+    if user_ids:
+        db.query(AuditLog).filter(AuditLog.user_id.in_(user_ids)).update(
+            {AuditLog.user_id: None},
+            synchronize_session=False,
+        )
+        db.query(User).filter(User.id.in_(user_ids)).delete(synchronize_session=False)
+
+    db.query(AuditLog).filter(AuditLog.hospital_id == hospital.id).update(
+        {AuditLog.hospital_id: None},
+        synchronize_session=False,
+    )
+    db.query(ExperimentParticipant).filter(
+        ExperimentParticipant.hospital_code == hospital.code
+    ).delete(synchronize_session=False)
+    if agent_ids:
+        db.query(AgentSession).filter(AgentSession.agent_id.in_(agent_ids)).delete(
+            synchronize_session=False
+        )
+    db.query(ClientAgent).filter(ClientAgent.hospital_id == hospital.id).delete(
+        synchronize_session=False
+    )
+    db.query(TrainingRound).filter(TrainingRound.hospital_id == hospital.id).delete(
+        synchronize_session=False
+    )
+    db.query(ModelUpdate).filter(ModelUpdate.hospital_id == hospital.id).delete(
+        synchronize_session=False
+    )
+    db.query(UnlearningRequest).filter(
+        UnlearningRequest.hospital_id == hospital.id
+    ).delete(synchronize_session=False)
+    db.query(HospitalModelSync).filter(
+        HospitalModelSync.hospital_id == hospital.id
+    ).delete(synchronize_session=False)
+
+    hospital_name = hospital.name
+    hospital_code = hospital.code
+    db.delete(hospital)
+    db.commit()
+
+    audit.log_admin_action(
+        current_user,
+        f"Permanently deleted hospital {hospital_name} ({hospital_code}) and its associated accounts and records; detached audit history was preserved.",
+        request,
+    )
+    return {
+        "success": True,
+        "hospital_id": hospital_id,
+        "deleted_hospital": hospital_name,
+        "deleted_users": len(user_ids),
+        "deleted_agents": len(agent_ids),
+    }

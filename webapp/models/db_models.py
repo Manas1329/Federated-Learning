@@ -251,3 +251,65 @@ class ExperimentRun(Base):
     started_at = Column(DateTime, nullable=True)
     completed_at = Column(DateTime, nullable=True)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+
+class ExperimentParticipant(Base):
+    __tablename__ = "experiment_participants"
+
+    id = Column(Integer, primary_key=True, index=True)
+    run_id = Column(String(64), nullable=False, index=True)
+    hospital_code = Column(String(50), nullable=False, index=True)
+    joined_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+class SystemConfigEntry(Base):
+    __tablename__ = "system_config_entries"
+
+    id = Column(Integer, primary_key=True, index=True)
+    key = Column(String(100), unique=True, nullable=False, index=True)
+    value_plain = Column(Text, nullable=True)
+    value_encrypted = Column(Text, nullable=True)
+    is_secret = Column(Boolean, default=False, nullable=False)
+    version = Column(Integer, default=1, nullable=False)
+    updated_by = Column(String(100), nullable=True)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+
+class SystemConfigAudit(Base):
+    __tablename__ = "system_config_audits"
+
+    id = Column(Integer, primary_key=True, index=True)
+    key = Column(String(100), nullable=False, index=True)
+    action = Column(String(32), nullable=False)
+    old_value_masked = Column(Text, nullable=True)
+    new_value_masked = Column(Text, nullable=True)
+    changed_by = Column(String(100), nullable=False)
+    changed_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+class ApprovedModelPackage(Base):
+    __tablename__ = "approved_model_packages"
+
+    id = Column(Integer, primary_key=True, index=True)
+    model_version = Column(String(64), unique=True, nullable=False, index=True)
+    run_id = Column(String(64), nullable=True)
+    file_path = Column(Text, nullable=False)
+    checksum_sha256 = Column(String(64), nullable=False)
+    architecture = Column(String(64), default="ChestCNN", nullable=False)
+    input_shape = Column(String(32), default="1x128x128", nullable=False)
+    preprocessing_json = Column(Text, nullable=False)
+    class_mapping_json = Column(Text, nullable=False)
+    approval_status = Column(String(32), default="approved", nullable=False)
+    approved_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+class HospitalModelSync(Base):
+    __tablename__ = "hospital_model_syncs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    hospital_id = Column(Integer, ForeignKey("hospitals.id"), nullable=False, index=True)
+    model_version = Column(String(64), nullable=False, index=True)
+    status = Column(String(32), default="installed", nullable=False)  # installed, failed, pending
+    checksum_verified = Column(Boolean, default=False, nullable=False)
+    error_message = Column(Text, nullable=True)
+    synced_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)

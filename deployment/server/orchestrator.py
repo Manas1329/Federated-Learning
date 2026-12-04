@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Dict, List, Optional, Set
 from sqlalchemy.orm import Session
 
-from webapp.models.db_models import ExperimentRun
+from webapp.models.db_models import ExperimentParticipant, ExperimentRun
 from deployment.shared.config import FL_SERVER_SCRIPT, FL_SRC_DIR, PROJECT_ROOT
 from deployment.shared.protocol import (
     AgentCommandMessage,
@@ -141,6 +141,18 @@ class ExperimentOrchestrator:
         )
         cmd = AgentCommandMessage(command=CommandType.START_CLIENT, payload=payload)
         self._participants.setdefault(run.run_id, set()).update(hospital_codes)
+        for code in hospital_codes:
+            exists = (
+                db.query(ExperimentParticipant)
+                .filter(
+                    ExperimentParticipant.run_id == run.run_id,
+                    ExperimentParticipant.hospital_code == code,
+                )
+                .first()
+            )
+            if not exists:
+                db.add(ExperimentParticipant(run_id=run.run_id, hospital_code=code))
+        db.commit()
         delivery: Dict[str, bool] = {}
         for code in hospital_codes:
             delivery[code] = await self.ws_bridge.send_command(code, cmd)
@@ -160,9 +172,15 @@ class ExperimentOrchestrator:
         target = ExperimentState.INTERRUPTED if interrupted else ExperimentState.COMPLETED
         return self.transition_state(db, run, target)
 
-    def is_participant(self, run_id: str, hospital_code: str) -> bool:
+    def is_participant(self, run_id: str, hospital_code: str, db: Optional[Session] = None) -> bool:
         parts = self._participants.get(run_id)
-        return parts is None or hospital_code in parts
+        if parts is not None:
+            return hospital_code in parts
+        if db is not None:
+            rows = db.query(ExperimentParticipant).filter(ExperimentParticipant.run_id == run_id).all()
+            if rows:
+                return any(r.hospital_code == hospital_code for r in rows)
+        return True
 
     def append_agent_logs(self, run_id: str, hospital_code: str, lines: List[str]) -> None:
         if not run_id:

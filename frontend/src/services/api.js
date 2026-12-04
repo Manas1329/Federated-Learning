@@ -68,6 +68,7 @@ export const api = {
   adminHospitals: () => get("/api/admin/hospitals"),
   adminHospitalStatus: () => get("/api/admin/hospitals/status"),
   createHospital: (payload) => post("/api/admin/hospitals", payload),
+  deleteHospital: (id) => request(`/api/admin/hospitals/${id}`, { method: "DELETE" }),
   updateHospitalTrust: (id, trust_status, trust_score) =>
     request(`/api/admin/hospitals/${id}/trust-status${queryString({ trust_status, trust_score })}`, {
       method: "PATCH",

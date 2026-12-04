@@ -396,3 +396,8 @@ python federated_healthcare\src\server.py
 set CLIENT_NAME=Hospital_A&& set DATA_PATH=.\data\hospital_A&& python federated_healthcare\src\client.py
 set CLIENT_NAME=Hospital_B&& set DATA_PATH=.\data\hospital_B&& python federated_healthcare\src\client.py
 set CLIENT_NAME=Hospital_C&& set DATA_PATH=.\data\hospital_C&& python federated_healthcare\src\client.py
+
+
+.\venv\Scripts\python.exe -m uvicorn webapp.main:app --reload --host 127.0.0.1 --port 8000
+
+npm --prefix frontend run dev

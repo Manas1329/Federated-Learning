@@ -17,7 +17,7 @@ const ADMIN_NAV = [
   { to: "/admin/models", label: "Model Studio", icon: Cpu },
   { to: "/admin/trust", label: "Trust & Reputation", icon: ShieldAlert },
   { to: "/admin/hospitals", label: "Hospital Management", icon: Building2 },
-  { to: "/admin/settings", label: "Settings", icon: Settings },
+  { to: "/admin/settings", label: "System Configuration", icon: Settings },
 ];
 
 export default function AdminLayout() {

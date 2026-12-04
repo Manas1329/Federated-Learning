@@ -95,6 +95,25 @@ test("agent revocation uses the admin route and returns backend response", async
   assert.equal(result.status, "revoked");
 });
 
+test("hospital deletion uses the admin DELETE endpoint", async () => {
+  let captured;
+  globalThis.fetch = async (path, options) => {
+    captured = { path, options };
+    return {
+      ok: true,
+      status: 200,
+      headers: { get: () => "application/json" },
+      json: async () => ({ success: true, hospital_id: 12 }),
+    };
+  };
+
+  const result = await api.deleteHospital(12);
+
+  assert.equal(captured.path, "/api/admin/hospitals/12");
+  assert.equal(captured.options.method, "DELETE");
+  assert.equal(result.hospital_id, 12);
+});
+
 test("admin workspace result previews use the role-protected workspace view endpoint", async () => {
   let captured;
   globalThis.fetch = async (path) => {

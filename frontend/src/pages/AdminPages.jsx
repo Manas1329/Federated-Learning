@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  Activity, Building2, Clipboard, Cpu, RefreshCw, ShieldCheck, Users, Wifi,
+  Activity, Building2, Clipboard, Cpu, RefreshCw, ShieldCheck, Trash2, Users, Wifi,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
@@ -323,15 +323,34 @@ export function AdminLobbyPage() {
 }
 
 const SETTING_LABELS = {
+  TRAINING_MODE: "Training mode",
+  INIT_MODEL_PATH: "Initial model checkpoint path",
+  RUN_ID: "Run ID",
+  EXPERIMENT_SEED: "Experiment seed",
+  SPLIT_SEED: "Dataset split seed",
+  TRAIN_RATIO: "Training data ratio",
+  VALIDATION_RATIO: "Validation data ratio",
+  TEST_RATIO: "Test data ratio",
   USE_QUANTIZATION: "Enable model quantization",
   USE_DP: "Enable differential privacy",
   DP_EPSILON: "Differential privacy epsilon",
   NUM_ROUNDS: "Federated rounds",
+  MIN_ROUNDS: "Minimum federated rounds",
+  LOCAL_EPOCHS: "Local epochs",
+  BATCH_SIZE: "Batch size",
+  LEARNING_RATE: "Learning rate",
   FORCE_CPU: "Force CPU",
   FL_SERVER_ADDRESS: "Flower server address",
   TARGET_CLIENTS: "Target clients",
   MIN_CLIENTS: "Minimum clients",
   EXPERIMENT_TIMEOUT_SEC: "Experiment timeout (seconds)",
+  EARLY_STOPPING_ENABLED: "Enable early stopping",
+  EARLY_STOPPING_PATIENCE: "Early stopping patience",
+  EARLY_STOPPING_MIN_DELTA: "Early stopping minimum delta",
+  DP_NOISE_MULTIPLIER: "DP noise multiplier",
+  DP_MAX_GRAD_NORM: "DP maximum gradient norm",
+  DP_DELTA: "DP delta",
+  DP_ACCOUNTANT: "DP accountant",
   ADAPTIVE_DROPOUT_ENABLED: "Adaptive dropout",
   FIXED_DEADLINE_CONTROL: "Fixed deadline control",
   DROPOUT_HARD_DEADLINE: "Dropout hard deadline (seconds)",
@@ -340,12 +359,31 @@ const SETTING_LABELS = {
 
 const SETTING_LIMITS = {
   NUM_ROUNDS: { min: 1, max: 500, step: 1 },
+  MIN_ROUNDS: { min: 1, max: 500, step: 1 },
+  LOCAL_EPOCHS: { min: 1, max: 50, step: 1 },
+  BATCH_SIZE: { min: 1, max: 256, step: 1 },
+  EXPERIMENT_SEED: { min: 0, max: 4294967295, step: 1 },
+  SPLIT_SEED: { min: 0, max: 4294967295, step: 1 },
+  TRAIN_RATIO: { min: 0, max: 1, step: "any" },
+  VALIDATION_RATIO: { min: 0, max: 1, step: "any" },
+  TEST_RATIO: { min: 0, max: 1, step: "any" },
   TARGET_CLIENTS: { min: 1, max: 50, step: 1 },
   MIN_CLIENTS: { min: 1, max: 50, step: 1 },
+  LEARNING_RATE: { min: 0, max: 1, step: "any" },
+  EARLY_STOPPING_PATIENCE: { min: 1, max: 500, step: 1 },
+  EARLY_STOPPING_MIN_DELTA: { min: 0, step: "any" },
+  DP_NOISE_MULTIPLIER: { min: 0, max: 10, step: "any" },
+  DP_MAX_GRAD_NORM: { min: 0, max: 20, step: "any" },
+  DP_DELTA: { min: 0, max: 1, step: "any" },
   DP_EPSILON: { min: 0, step: "any" },
   EXPERIMENT_TIMEOUT_SEC: { min: 60, max: 7200, step: 1 },
   DROPOUT_HARD_DEADLINE: { min: 1, step: 1 },
   ROUND_TIMEOUT: { min: 1, step: 1 },
+};
+
+const SETTING_CHOICES = {
+  TRAINING_MODE: ["warm_start", "fresh"],
+  DP_ACCOUNTANT: ["prv", "rdp"],
 };
 
 export function AdminTrainingConfigPage() {
@@ -406,7 +444,7 @@ export function AdminTrainingConfigPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Operations" title="Training configuration" description="Configure only the settings and participant inputs exposed by the existing FastAPI APIs." />
+      <PageHeader eyebrow="Operations" title="Training configuration" description="Configure federated training, data splits, early stopping, privacy, and execution limits for future subprocesses." />
       <DataState loading={loading} error={error} refresh={refresh}>
         <Panel title="Federated learning settings" description="Values are validated in the browser and by the backend. Saved values apply to supported future subprocess launches." action={<button className="button button-outline" onClick={reset} disabled={action.busy}>Reset defaults</button>}>
           <form onSubmit={save}>
@@ -414,6 +452,7 @@ export function AdminTrainingConfigPage() {
               {Object.entries(settings).filter(([key]) => !isSensitiveSetting(key)).map(([key, item]) => {
                 const value = draft[key] ?? item.value;
                 const isBoolean = typeof item.value === "boolean";
+                const choices = SETTING_CHOICES[key];
                 const limits = SETTING_LIMITS[key] || {};
                 return (
                   <FormField key={key} label={SETTING_LABELS[key] || key} hint={`Current source: ${item.origin}`}>
@@ -422,6 +461,10 @@ export function AdminTrainingConfigPage() {
                         <input type="checkbox" checked={Boolean(value)} onChange={(event) => setDraft((current) => ({ ...current, [key]: event.target.checked }))} />
                         <span>{value ? "Enabled" : "Disabled"}</span>
                       </span>
+                    ) : choices ? (
+                      <select value={value} onChange={(event) => setDraft((current) => ({ ...current, [key]: event.target.value }))}>
+                        {choices.map((choice) => <option key={choice} value={choice}>{choice}</option>)}
+                      </select>
                     ) : (
                       <input
                         type={typeof item.value === "number" ? "number" : "text"}
@@ -968,6 +1011,17 @@ export function AdminHospitalsPage() {
     admin_username: "", admin_password: "", admin_full_name: "", admin_email: "",
   });
   const setField = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }));
+  const removeHospital = async (hospital) => {
+    const confirmed = window.confirm(
+      `Permanently delete ${hospital.name} (${hospital.code})? This removes its hospital accounts, agents, experiment participation, and hospital-specific training records. Detached audit history is retained. This cannot be undone.`,
+    );
+    if (!confirmed) return;
+    const result = await action.run(
+      () => api.deleteHospital(hospital.id),
+      `Hospital ${hospital.name} was permanently deleted.`,
+    );
+    if (result) refresh();
+  };
   const submit = async (event) => {
     event.preventDefault();
     if (form.name.trim().length < 2 || form.code.trim().length < 2
@@ -1004,7 +1058,7 @@ export function AdminHospitalsPage() {
   ));
   return (
     <>
-      <PageHeader eyebrow="Network" title="Hospital management" description="Review hospital records and create a hospital with its initial account using the supported admin API." />
+      <PageHeader eyebrow="Network" title="Hospital management" description="Register hospitals, create initial accounts, and permanently remove a hospital with its associated records." />
       <Panel title="Register a hospital" description="Initial account credentials are sent to the backend and cleared from this form after successful creation.">
         <form onSubmit={submit}>
           <div className="settings-grid">
@@ -1039,9 +1093,20 @@ export function AdminHospitalsPage() {
             { key: "contact_phone", label: "Contact phone" },
             { key: "created_at", label: "Created", render: (value) => formatDate(value) },
             { key: "last_seen", label: "Last seen", render: (value) => formatDate(value) },
+            { key: "id", label: "Actions", sortable: false, render: (_, hospital) => (
+              <ActionButton
+                variant="danger"
+                busy={action.busy}
+                onClick={() => removeHospital(hospital)}
+                aria-label={`Permanently delete ${hospital.name}`}
+              >
+                <Trash2 size={14} /> Delete
+              </ActionButton>
+            ) },
           ]} emptyTitle="No hospitals match this search" />
         </Panel>
-        <Notice tone="info">The backend does not expose associated hospital users or hospital edit, deactivation or deletion actions. Existing hospital records are therefore read-only here; initial account creation is the only supported management action.</Notice>
+        <Feedback error={action.error} message={action.message} />
+        <Notice tone="warning">Permanent deletion removes the hospital account, its users, agent credentials and sessions, participation links, and hospital-specific training records. Audit entries are preserved without the hospital or user association. Deletion is blocked during an active experiment or connected agent session.</Notice>
       </DataState>
     </>
   );

@@ -23,6 +23,7 @@ admin role dependency.
 |---|---|
 | `GET /dashboard/stats` | Summary schema exists, but this endpoint currently supplies hard-coded fallback metrics when records are missing; the new overview deliberately does not consume it |
 | `GET /hospitals` | Hospital records; does not include associated user records |
+| `DELETE /hospitals/{id}` | Permanently removes a hospital, its hospital users, agents/sessions, participation links and hospital-specific training records; blocks active experiment participation or connected agent sessions and preserves detached audit history |
 | `GET /hospitals/status` | Participation/trust status list; not used by the new dashboard because it includes a hard-coded update-quality estimate |
 | `POST /hospitals` | Create hospital and initial user; accepts submitted account credentials and currently seeds synthetic hospital measurement fields that this UI does not display |
 | `GET /agents` | Registered agent records and heartbeat data; does not return agent token material |
@@ -34,7 +35,7 @@ admin role dependency.
 | `GET /model-updates` | Database-backed received model-update records and their backend status |
 | `GET /experiments/list`, `GET /workspace/ls`, `GET /workspace/view` | Experiment workspace file listing, scoped directory listing and supported result preview |
 | `POST /experiments/orchestrate/start`, `POST /experiments/orchestrate/stop` | Start/stop a tracked run; start accepts selected hospital codes, rounds, target clients and server address and returns the launch status/delivery result |
-| `GET /settings`, `POST /settings`, `POST /settings/reset` | Read/save/reset a whitelist of runtime settings; no local-epoch or batch-size setting is exposed |
+| `GET /settings`, `POST /settings`, `POST /settings/reset` | Read/save/reset validated runtime settings, including run identity/mode, split ratios and seeds, rounds, local epochs, batch size, learning rate, early stopping, DP, quantization and execution timeouts; values are passed as environment overrides to supported future subprocess launches |
 | `GET /audit-logs`, `GET /outputs/summary` | Audit events, model files, output roots and optional model-registry CSV rows |
 
 ## Hospital API
@@ -96,7 +97,7 @@ messages for the currently selected process.
 - The tracked orchestrator route currently does not accept local epochs, batch size, differential privacy or quantization parameters. Its client defaults are 2 local epochs, batch size 32, DP disabled and quantization enabled. The separate `/fl/start-round` endpoint accepts rounds, client counts, DP and quantization but does not accept a hospital allow-list.
 - The backend has no model checkpoint approval/rejection or promotion/deployment endpoint. The Model Studio shows file and update records/status only.
 - Trust audit history contains descriptions and timestamps, but no historical score series or aggregation contribution details.
-- Hospital records do not expose associated users through an admin list endpoint, and there are no hospital update/deactivation/deletion endpoints. Hospital creation is supported.
+- Hospital records do not expose associated users through an admin list endpoint, and hospital editing is not supported. Hospital creation, deactivation/reactivation, and guarded permanent deletion are supported.
 - `/system-status` currently returns hard-coded `true` values, so the admin overview does not present it as verified service health. It reports API availability based on real request outcomes instead.
 - There is no hospital configuration-update endpoint; hospital settings shown
   in the frontend are read-only.
@@ -145,3 +146,8 @@ a fallback, but are not the default application entry point.
 The Vite server runs on port `5173` and proxies API and WebSocket traffic to
 FastAPI on port `8000`. Run the frontend checks with
 `npm --prefix frontend test` and `npm --prefix frontend run build`.
+
+
+.\venv\Scripts\python.exe -m uvicorn webapp.main:app --reload --host 127.0.0.1 --port 8000
+
+npm --prefix frontend run dev
