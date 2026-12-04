@@ -1,0 +1,13 @@
+{
+  "run_id": "REF-AC-20261204-02",
+  "final_round": 15,
+  "best_round": 13,
+  "participating_clients": [
+    "Hospital_A",
+    "Hospital_C"
+  ],
+  "excluded_clients": [
+    "Hospital_B"
+  ],
+  "model_hash": "1fc4387ed9fb0845e8c77ae1cc178c8a7c186ae0c9e1dc47a17e89f89ab4c118"
+}

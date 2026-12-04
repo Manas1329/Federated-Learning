@@ -1,0 +1,13 @@
+{
+  "run_id": "REF-AC-20261204-02",
+  "training_mode": "fresh",
+  "participating_clients": [
+    "Hospital_A",
+    "Hospital_C"
+  ],
+  "excluded_clients": [
+    "Hospital_B"
+  ],
+  "experiment_seed": 20261202,
+  "model_hash": "5d17c73e4e0eed32c5f190d3a09d0212ad48dbff4bae28658a5ef3d484782572"
+}

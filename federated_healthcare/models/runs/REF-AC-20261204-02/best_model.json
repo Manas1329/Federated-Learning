@@ -1,0 +1,18 @@
+{
+  "run_id": "REF-AC-20261204-02",
+  "round": 13,
+  "participating_clients": [
+    "Hospital_A",
+    "Hospital_C"
+  ],
+  "excluded_clients": [
+    "Hospital_B"
+  ],
+  "model_hash": "5f67c9d76cb3df8c51ed27a36f8bf104f855872ac73e962b77bcfdb3a7c736df",
+  "validation_metrics_AC": {
+    "loss": 0.24664127364055344,
+    "accuracy": 0.9025270758122743,
+    "f1": 0.8682926829268293,
+    "macro_f1": 0.8954643930393459
+  }
+}

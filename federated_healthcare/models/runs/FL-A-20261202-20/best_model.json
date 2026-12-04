@@ -1,0 +1,16 @@
+{
+  "run_id": "FL-A-20261202-20",
+  "training_mode": "fresh",
+  "parent_model_id": null,
+  "parent_run_id": null,
+  "parent_checkpoint_identifier": null,
+  "round": 14,
+  "model_hash": "567c799b67f76c35f31244b84f88d797e4ac2d249fdbfb9e6544a3e01916e4d0",
+  "validation_metrics": {
+    "loss": 0.20883490434592408,
+    "accuracy": 0.9204301075268817,
+    "f1": 0.928709055876686,
+    "precision": 0.94140625,
+    "recall": 0.9163498098859315
+  }
+}

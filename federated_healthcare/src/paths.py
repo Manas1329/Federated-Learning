@@ -69,9 +69,13 @@ def resolve_run_results_dir(suffix: str) -> Path:
         raise ValueError(f"Invalid active run pointer: {pointer_path}")
     run_results_dir = RUNS_RESULTS_DIR / run_id
     if not run_results_dir.is_dir():
-        raise FileNotFoundError(
-            f"Active run {run_id!r} has no results directory: {run_results_dir}"
-        )
+        nested_run_results_dir = RUNS_RESULTS_DIR / "runs" / run_id
+        if not nested_run_results_dir.is_dir():
+            raise FileNotFoundError(
+                f"Active run {run_id!r} has no results directory: "
+                f"{run_results_dir} or {nested_run_results_dir}"
+            )
+        run_results_dir = nested_run_results_dir
     return run_results_dir
 
 

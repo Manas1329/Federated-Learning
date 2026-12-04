@@ -1,0 +1,306 @@
+{
+  "original": {
+    "target_test_metrics": {
+      "samples": 187,
+      "accuracy": 0.893048128342246,
+      "precision": 0.9577464788732394,
+      "recall": 0.9066666666666666,
+      "f1": 0.9315068493150684,
+      "macro_f1": 0.8438022051453391,
+      "loss": 0.29724767804145813,
+      "confusion_matrix": [
+        [
+          31,
+          6
+        ],
+        [
+          14,
+          136
+        ]
+      ],
+      "per_class": {
+        "NORMAL": {
+          "precision": 0.6888888888888889,
+          "recall": 0.8378378378378378,
+          "f1": 0.7560975609756098,
+          "support": 37
+        },
+        "PNEUMONIA": {
+          "precision": 0.9577464788732394,
+          "recall": 0.9066666666666666,
+          "f1": 0.9315068493150684,
+          "support": 150
+        }
+      },
+      "confidence_stats": {
+        "true_prob_mean": 0.8789129257202148,
+        "true_prob_median": 0.9982545971870422,
+        "true_prob_std": 0.2608359754085541,
+        "true_prob_min": 0.0029450017027556896,
+        "true_prob_max": 0.9999998807907104,
+        "entropy_mean": 0.12824618816375732,
+        "loss_median": 0.0017469158628955483,
+        "loss_std": 0.8816242218017578
+      }
+    },
+    "target_train_confidence_stats": {
+      "true_prob_mean": 0.8743651509284973,
+      "true_prob_median": 0.9984298348426819,
+      "true_prob_std": 0.27157658338546753,
+      "true_prob_min": 5.1458309826557525e-06,
+      "true_prob_max": 1.0,
+      "entropy_mean": 0.11869806796312332,
+      "loss_median": 0.0015713736647740006,
+      "loss_std": 1.1983951330184937
+    },
+    "target_test_confidence_stats": {
+      "true_prob_mean": 0.8789129257202148,
+      "true_prob_median": 0.9982545971870422,
+      "true_prob_std": 0.2608359754085541,
+      "true_prob_min": 0.0029450017027556896,
+      "true_prob_max": 0.9999998807907104,
+      "entropy_mean": 0.12824618816375732,
+      "loss_median": 0.0017469158628955483,
+      "loss_std": 0.8816242218017578
+    },
+    "mia_audit": {
+      "target_train_loss_mean": 0.3640768826007843,
+      "target_test_loss_mean": 0.29724767804145813,
+      "train_test_loss_gap": -0.06682920455932617,
+      "target_train_true_prob_mean": 0.8743651509284973,
+      "target_test_true_prob_mean": 0.8789129257202148,
+      "train_test_conf_gap": -0.004547774791717529,
+      "mia_loss_roc_auc": 0.525781512605042,
+      "mia_confidence_roc_auc": 0.525781512605042,
+      "limitation_note": "Loss/confidence MIA AUC near 0.50 indicates indistinguishable train vs test confidence on target samples, but is an empirical audit rather than a formal (epsilon, delta)-deletion proof and can be influenced by unknown NORMAL patient IDs."
+    }
+  },
+  "unlearned": {
+    "target_test_metrics": {
+      "samples": 187,
+      "accuracy": 0.8983957219251337,
+      "precision": 0.9645390070921985,
+      "recall": 0.9066666666666666,
+      "f1": 0.9347079037800687,
+      "macro_f1": 0.8528961205647332,
+      "loss": 0.3003714978694916,
+      "confusion_matrix": [
+        [
+          32,
+          5
+        ],
+        [
+          14,
+          136
+        ]
+      ],
+      "per_class": {
+        "NORMAL": {
+          "precision": 0.6956521739130435,
+          "recall": 0.8648648648648649,
+          "f1": 0.7710843373493976,
+          "support": 37
+        },
+        "PNEUMONIA": {
+          "precision": 0.9645390070921985,
+          "recall": 0.9066666666666666,
+          "f1": 0.9347079037800687,
+          "support": 150
+        }
+      },
+      "confidence_stats": {
+        "true_prob_mean": 0.8780847191810608,
+        "true_prob_median": 0.9982035160064697,
+        "true_prob_std": 0.26145583391189575,
+        "true_prob_min": 0.0027835338842123747,
+        "true_prob_max": 0.9999998807907104,
+        "entropy_mean": 0.1291099637746811,
+        "loss_median": 0.001798085169866681,
+        "loss_std": 0.8901162147521973
+      }
+    },
+    "target_train_confidence_stats": {
+      "true_prob_mean": 0.87310391664505,
+      "true_prob_median": 0.998415470123291,
+      "true_prob_std": 0.2730420231819153,
+      "true_prob_min": 4.896233804174699e-06,
+      "true_prob_max": 1.0,
+      "entropy_mean": 0.11919881403446198,
+      "loss_median": 0.001585775287821889,
+      "loss_std": 1.2076538801193237
+    },
+    "target_test_confidence_stats": {
+      "true_prob_mean": 0.8780847191810608,
+      "true_prob_median": 0.9982035160064697,
+      "true_prob_std": 0.26145583391189575,
+      "true_prob_min": 0.0027835338842123747,
+      "true_prob_max": 0.9999998807907104,
+      "entropy_mean": 0.1291099637746811,
+      "loss_median": 0.001798085169866681,
+      "loss_std": 0.8901162147521973
+    },
+    "mia_audit": {
+      "target_train_loss_mean": 0.3689078688621521,
+      "target_test_loss_mean": 0.3003714978694916,
+      "train_test_loss_gap": -0.06853637099266052,
+      "target_train_true_prob_mean": 0.87310391664505,
+      "target_test_true_prob_mean": 0.8780847191810608,
+      "train_test_conf_gap": -0.004980802536010742,
+      "mia_loss_roc_auc": 0.5258884644766997,
+      "mia_confidence_roc_auc": 0.5258884644766997,
+      "limitation_note": "Loss/confidence MIA AUC near 0.50 indicates indistinguishable train vs test confidence on target samples, but is an empirical audit rather than a formal (epsilon, delta)-deletion proof and can be influenced by unknown NORMAL patient IDs."
+    }
+  },
+  "dacm_recovered": {
+    "target_test_metrics": {
+      "samples": 187,
+      "accuracy": 0.9037433155080213,
+      "precision": 0.9647887323943662,
+      "recall": 0.9133333333333333,
+      "f1": 0.9383561643835616,
+      "macro_f1": 0.8594219846308052,
+      "loss": 0.2887932360172272,
+      "confusion_matrix": [
+        [
+          32,
+          5
+        ],
+        [
+          13,
+          137
+        ]
+      ],
+      "per_class": {
+        "NORMAL": {
+          "precision": 0.7111111111111111,
+          "recall": 0.8648648648648649,
+          "f1": 0.7804878048780488,
+          "support": 37
+        },
+        "PNEUMONIA": {
+          "precision": 0.9647887323943662,
+          "recall": 0.9133333333333333,
+          "f1": 0.9383561643835616,
+          "support": 150
+        }
+      },
+      "confidence_stats": {
+        "true_prob_mean": 0.8780259490013123,
+        "true_prob_median": 0.9977649450302124,
+        "true_prob_std": 0.2576848268508911,
+        "true_prob_min": 0.004038541577756405,
+        "true_prob_max": 0.9999997615814209,
+        "entropy_mean": 0.13536250591278076,
+        "loss_median": 0.002237556502223015,
+        "loss_std": 0.8491721153259277
+      }
+    },
+    "target_train_confidence_stats": {
+      "true_prob_mean": 0.8726332187652588,
+      "true_prob_median": 0.9979649782180786,
+      "true_prob_std": 0.2715380787849426,
+      "true_prob_min": 7.3768051152001135e-06,
+      "true_prob_max": 1.0,
+      "entropy_mean": 0.12340406328439713,
+      "loss_median": 0.002037117723375559,
+      "loss_std": 1.1712253093719482
+    },
+    "target_test_confidence_stats": {
+      "true_prob_mean": 0.8780259490013123,
+      "true_prob_median": 0.9977649450302124,
+      "true_prob_std": 0.2576848268508911,
+      "true_prob_min": 0.004038541577756405,
+      "true_prob_max": 0.9999997615814209,
+      "entropy_mean": 0.13536250591278076,
+      "loss_median": 0.002237556502223015,
+      "loss_std": 0.8491721153259277
+    },
+    "mia_audit": {
+      "target_train_loss_mean": 0.36086305975914,
+      "target_test_loss_mean": 0.2887932360172272,
+      "train_test_loss_gap": -0.07206982374191284,
+      "target_train_true_prob_mean": 0.8726332187652588,
+      "target_test_true_prob_mean": 0.8780259490013123,
+      "train_test_conf_gap": -0.005392730236053467,
+      "mia_loss_roc_auc": 0.5257448433919022,
+      "mia_confidence_roc_auc": 0.5257448433919022,
+      "limitation_note": "Loss/confidence MIA AUC near 0.50 indicates indistinguishable train vs test confidence on target samples, but is an empirical audit rather than a formal (epsilon, delta)-deletion proof and can be influenced by unknown NORMAL patient IDs."
+    }
+  },
+  "retrained_reference": {
+    "target_test_metrics": {
+      "samples": 187,
+      "accuracy": 0.8181818181818182,
+      "precision": 0.9833333333333333,
+      "recall": 0.7866666666666666,
+      "f1": 0.8740740740740741,
+      "macro_f1": 0.7735754985754986,
+      "loss": 0.39583584666252136,
+      "confusion_matrix": [
+        [
+          35,
+          2
+        ],
+        [
+          32,
+          118
+        ]
+      ],
+      "per_class": {
+        "NORMAL": {
+          "precision": 0.5223880597014925,
+          "recall": 0.9459459459459459,
+          "f1": 0.6730769230769231,
+          "support": 37
+        },
+        "PNEUMONIA": {
+          "precision": 0.9833333333333333,
+          "recall": 0.7866666666666666,
+          "f1": 0.8740740740740741,
+          "support": 150
+        }
+      },
+      "confidence_stats": {
+        "true_prob_mean": 0.7950075268745422,
+        "true_prob_median": 0.9449939131736755,
+        "true_prob_std": 0.28258904814720154,
+        "true_prob_min": 0.004459382500499487,
+        "true_prob_max": 0.9999758005142212,
+        "entropy_mean": 0.26700839400291443,
+        "loss_median": 0.05657678842544556,
+        "loss_std": 0.8001621961593628
+      }
+    },
+    "target_train_confidence_stats": {
+      "true_prob_mean": 0.7829259037971497,
+      "true_prob_median": 0.9591578841209412,
+      "true_prob_std": 0.311664879322052,
+      "true_prob_min": 8.945736044552177e-05,
+      "true_prob_max": 0.9999978542327881,
+      "entropy_mean": 0.23616375029087067,
+      "loss_median": 0.04169956222176552,
+      "loss_std": 1.16165292263031
+    },
+    "target_test_confidence_stats": {
+      "true_prob_mean": 0.7950075268745422,
+      "true_prob_median": 0.9449939131736755,
+      "true_prob_std": 0.28258904814720154,
+      "true_prob_min": 0.004459382500499487,
+      "true_prob_max": 0.9999758005142212,
+      "entropy_mean": 0.26700839400291443,
+      "loss_median": 0.05657678842544556,
+      "loss_std": 0.8001621961593628
+    },
+    "mia_audit": {
+      "target_train_loss_mean": 0.5224825143814087,
+      "target_test_loss_mean": 0.39583584666252136,
+      "train_test_loss_gap": -0.12664666771888733,
+      "target_train_true_prob_mean": 0.7829259037971497,
+      "target_test_true_prob_mean": 0.7950075268745422,
+      "train_test_conf_gap": -0.012081623077392578,
+      "mia_loss_roc_auc": 0.5188357524828113,
+      "mia_confidence_roc_auc": 0.5188357524828113,
+      "limitation_note": "Loss/confidence MIA AUC near 0.50 indicates indistinguishable train vs test confidence on target samples, but is an empirical audit rather than a formal (epsilon, delta)-deletion proof and can be influenced by unknown NORMAL patient IDs."
+    }
+  }
+}

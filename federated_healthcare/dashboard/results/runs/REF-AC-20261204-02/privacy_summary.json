@@ -1,0 +1,32 @@
+{
+  "run_id": "REF-AC-20261204-02",
+  "use_dp": true,
+  "accountant": "prv",
+  "delta": 1e-05,
+  "noise_multiplier": 0.3,
+  "max_grad_norm": 1.0,
+  "per_client": {
+    "Hospital_A": {
+      "epsilon": 137.60999933871514,
+      "delta": 1e-05,
+      "noise_multiplier": 0.3,
+      "max_grad_norm": 1.0,
+      "accountant": "prv",
+      "last_round_batches": 646,
+      "last_round_optimizer_steps": 646,
+      "train_samples": 875
+    },
+    "Hospital_C": {
+      "epsilon": 166.11166356961039,
+      "delta": 1e-05,
+      "noise_multiplier": 0.3,
+      "max_grad_norm": 1.0,
+      "accountant": "prv",
+      "last_round_batches": 307,
+      "last_round_optimizer_steps": 307,
+      "train_samples": 414
+    }
+  },
+  "hospital_b_samples": 0,
+  "hospital_b_updates": 0
+}

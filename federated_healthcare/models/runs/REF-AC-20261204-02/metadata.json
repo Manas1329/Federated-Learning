@@ -1,0 +1,100 @@
+{
+  "run_id": "REF-AC-20261204-02",
+  "training_start_time": "2026-12-04T07:49:19.859128Z",
+  "training_end_time": "2026-12-04T08:06:12.698643Z",
+  "total_training_time_sec": 1012.8395209000009,
+  "participating_clients": [
+    "Hospital_A",
+    "Hospital_C"
+  ],
+  "excluded_clients": [
+    "Hospital_B"
+  ],
+  "best_round": 13,
+  "best_val_loss_AC": 0.24664127364055344,
+  "best_val_accuracy_AC": 0.9025270758122743,
+  "final_round": 15,
+  "selected_checkpoint_hash": "5f67c9d76cb3df8c51ed27a36f8bf104f855872ac73e962b77bcfdb3a7c736df",
+  "config": {
+    "run_id": "REF-AC-20261204-02",
+    "role": "retrained_reference_AC_only",
+    "participating_clients": [
+      "Hospital_A",
+      "Hospital_C"
+    ],
+    "excluded_clients": [
+      "Hospital_B"
+    ],
+    "training_mode": "fresh",
+    "total_rounds": 15,
+    "local_epochs": 3,
+    "batch_size": 4,
+    "learning_rate": 0.001,
+    "optimizer": "Adam",
+    "experiment_seed": 20261202,
+    "split_seed": 42,
+    "train_ratio": 0.7,
+    "validation_ratio": 0.15,
+    "test_ratio": 0.15,
+    "train_augment": true,
+    "use_dp": true,
+    "dp_noise_multiplier": 0.3,
+    "dp_max_grad_norm": 1.0,
+    "dp_delta": 1e-05,
+    "dp_accountant": "prv",
+    "use_quantization": true,
+    "early_stopping_enabled": false,
+    "early_stopping_min_delta": 0.001,
+    "device": "cuda",
+    "architecture": "ChestCNN",
+    "preprocessing": {
+      "grayscale_channels": 1,
+      "image_size": [
+        128,
+        128
+      ],
+      "normal_class_index": 0,
+      "pneumonia_class_index": 1
+    },
+    "env_file": "C:\\Users\\Public\\Documents\\Major Project\\Federated-Learning\\federated_healthcare\\.env",
+    "phase1_comparison_run_id": "FL-A-20261202-13"
+  },
+  "final_test_metrics_AC": {
+    "tp": 85,
+    "tn": 157,
+    "fp": 6,
+    "fn": 27,
+    "total": 275,
+    "accuracy": 0.88,
+    "precision": 0.9340659340659341,
+    "recall": 0.7589285714285714,
+    "f1": 0.8374384236453202,
+    "loss": 0.3233657467365265,
+    "macro_f1": 0.871168779546003,
+    "per_class": {
+      "NORMAL": {
+        "precision": 0.8532608695652174,
+        "recall": 0.9631901840490797,
+        "f1": 0.9048991354466859,
+        "support": 163
+      },
+      "PNEUMONIA": {
+        "precision": 0.9340659340659341,
+        "recall": 0.7589285714285714,
+        "f1": 0.8374384236453202,
+        "support": 112
+      }
+    },
+    "confusion_matrix": [
+      [
+        157,
+        6
+      ],
+      [
+        27,
+        85
+      ]
+    ],
+    "samples": 275
+  }
+}

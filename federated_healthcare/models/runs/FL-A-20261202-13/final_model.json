@@ -1,0 +1,12 @@
+{
+  "run_id": "FL-A-20261202-13",
+  "training_mode": "fresh",
+  "parent_checkpoint_identifier": null,
+  "final_round": 15,
+  "best_round": 15,
+  "final_metrics": {
+    "loss": 0.24581903004615133,
+    "accuracy": 0.9247311827956989,
+    "f1": 0.9315068493150684
+  }
+}

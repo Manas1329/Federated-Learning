@@ -1,0 +1,32 @@
+{
+  "original_vs_unlearned": {
+    "l2_distance": 0.00019742106104571666,
+    "max_abs_diff": 2.0623207092285156e-05,
+    "cosine_similarity": 0.9999999999791365
+  },
+  "unlearned_vs_recovered": {
+    "l2_distance": 0.015168253689346137,
+    "max_abs_diff": 0.0008544623851776123,
+    "cosine_similarity": 0.999999964606031
+  },
+  "original_vs_recovered": {
+    "l2_distance": 0.015142673397856434,
+    "max_abs_diff": 0.0008599460124969482,
+    "cosine_similarity": 1.0000000327743395
+  },
+  "unlearned_vs_reference": {
+    "l2_distance": 255.02075427239123,
+    "max_abs_diff": 0.4559575021266937,
+    "cosine_similarity": 0.0023694358289937287
+  },
+  "recovered_vs_reference": {
+    "l2_distance": 255.0206724848606,
+    "max_abs_diff": 0.4559575021266937,
+    "cosine_similarity": 0.0023692285339569756
+  },
+  "original_vs_reference": {
+    "l2_distance": 255.020754272606,
+    "max_abs_diff": 0.4559575021266937,
+    "cosine_similarity": 0.0023694358863364023
+  }
+}

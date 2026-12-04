@@ -41,6 +41,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from paths import resolve_data_path, MODELS_DIR, PLOTS_DIR, REPORTS_DIR, RUNS_MODELS_DIR, APPROVED_MODELS_DIR
+from checkpoint_manager import load_raw_state_dict
 
 from model import ChestCNN
 from utils import load_hospital_data
@@ -93,12 +94,8 @@ REPORT_PATH = REPORTS_DIR / f"classification_report_{RUN_ID}.md"
 
 model = ChestCNN().to(device)
 
-model.load_state_dict(
-    torch.load(
-        MODEL_PATH,
-        map_location=device
-    )
-)
+state_dict, _ = load_raw_state_dict(MODEL_PATH, map_location=str(device))
+model.load_state_dict(state_dict)
 
 model.eval()
 

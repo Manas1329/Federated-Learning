@@ -1,0 +1,17 @@
+{
+  "original_vs_unlearned": {
+    "l2_distance": 0.0023307694213075985,
+    "max_abs_diff": 0.0004192367196083069,
+    "cosine_similarity": 0.9999999989520739
+  },
+  "unlearned_vs_recovered": {
+    "l2_distance": 0.06372733514981865,
+    "max_abs_diff": 0.021647602319717407,
+    "cosine_similarity": 0.9999997330190372
+  },
+  "original_vs_recovered": {
+    "l2_distance": 0.06396122322772527,
+    "max_abs_diff": 0.021699436008930206,
+    "cosine_similarity": 0.999999731339264
+  }
+}

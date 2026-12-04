@@ -1,0 +1,61 @@
+{
+  "run_id": "unlearn_20261204_113742_4d39f7",
+  "timestamp": "2026-12-04T11:39:32.551610Z",
+  "target_client": "Hospital_B",
+  "surviving_clients": [
+    "Hospital_A",
+    "Hospital_C"
+  ],
+  "global_model_source": "C:\\Users\\Public\\Documents\\Major Project\\Federated-Learning\\federated_healthcare\\models\\global_model_c_dp.pth",
+  "config": {
+    "env_file": "C:\\Users\\Public\\Documents\\Major Project\\Federated-Learning\\federated_healthcare\\.env",
+    "use_dp": true,
+    "use_quantization": true,
+    "suffix": "c_dp",
+    "unlearn_lr": 0.0001,
+    "unlearn_steps": 2,
+    "unlearn_max_grad_norm": 1.0,
+    "dacm_tau_safe": 0.5,
+    "dacm_alpha": 3.0,
+    "dacm_recovery_epochs": 2,
+    "dacm_recovery_lr": 0.001,
+    "dacm_weight_decay": 0.0001,
+    "dacm_max_weight": 10.0,
+    "dacm_recovery_optimizer": "sgd",
+    "dacm_use_dp": false,
+    "dp_noise_multiplier": 0.3,
+    "dp_max_grad_norm": 1.0,
+    "dp_delta": 1e-05,
+    "dp_accountant": "prv",
+    "split_seed": 42,
+    "experiment_seed": 20261202,
+    "train_ratio": 0.7,
+    "validation_ratio": 0.15,
+    "test_ratio": 0.15,
+    "retrained_ref_model_path": null,
+    "save_legacy_checkpoints": false,
+    "unlearn_run_id": null,
+    "eval_split": "test",
+    "stop_on_collapse": false
+  },
+  "dacm_audit": {
+    "total_normal": 764,
+    "total_pneumonia": 525,
+    "total_samples": 1289,
+    "gamma_normal": 0.5927075252133437,
+    "gamma_pneumonia": 0.4072924747866563,
+    "minority_class": "PNEUMONIA",
+    "minority_index": 1,
+    "minority_proportion": 0.4072924747866563,
+    "tau_safe": 0.5,
+    "alpha": 3.0,
+    "shortage_detected": true,
+    "compensatory_weight": 1.615229679362855,
+    "weight_capped": false,
+    "weights": [
+      1.0,
+      1.6152297258377075
+    ],
+    "zero_class_warning": false
+  }
+}

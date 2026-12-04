@@ -27,6 +27,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from paths import RESULTS_DIR, PLOTS_DIR, resolve_run_results_dir
+from metrics_plot_utils import latest_run_metrics
 
 RUN_ID = os.environ.get("RUN_ID", "").strip() or SUFFIX
 RESULTS_DIR_SUFFIX = (RESULTS_DIR / RUN_ID) if (RESULTS_DIR / RUN_ID).is_dir() else resolve_run_results_dir(SUFFIX)
@@ -42,6 +43,8 @@ if not os.path.exists(metrics_path):
     exit(1)
 
 df = pd.read_csv(metrics_path)
+if 'Round' in df.columns:
+    df = latest_run_metrics(df)
 
 if 'Round' in df.columns:
     plt.figure(figsize=(10, 6))

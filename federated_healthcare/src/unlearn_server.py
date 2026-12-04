@@ -7,15 +7,6 @@ and routes them through an admin approval gate before executing the workflow.
 Usage (run AFTER FL training has finished):
     cd src
     python unlearn_server.py
-
-Environment overrides:
-    UNLEARN_PORT=8765          # Port for this HTTP server (default: 8765)
-    KNOWN_CLIENTS=Hospital_A,Hospital_B,Hospital_C
-    DACM_TAU_SAFE=0.50
-    DACM_ALPHA=3.0
-    DACM_RECOVERY_EPOCHS=2
-    UNLEARN_LR=5e-3
-    UNLEARN_STEPS=5
 """
 
 import os
@@ -26,23 +17,25 @@ from http.server import HTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 
 # Ensure src is importable regardless of cwd
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+SRC_DIR = Path(__file__).resolve().parent
+if str(SRC_DIR) not in sys.path:
+    sys.path.insert(0, str(SRC_DIR))
 
-# Load .env if present (mirrors server.py behaviour)
-_env_path = Path(__file__).resolve().parent.parent / ".env"
-if _env_path.exists():
-    with open(_env_path) as _f:
-        for _line in _f:
-            _line = _line.strip()
-            if _line and not _line.startswith("#") and "=" in _line:
-                _k, _v = _line.split("=", 1)
-                if _k.strip() not in os.environ:
-                    os.environ[_k.strip()] = _v.strip()
+from env_config import load_environment_file
+
+# Load .env consistently BEFORE reading env vars or importing unlearn_workflow
+_LOADED_ENV_FILE = load_environment_file([
+    Path.cwd() / ".env",
+    SRC_DIR / ".env",
+    SRC_DIR.parent / ".env",
+    SRC_DIR.parent.parent / ".env",
+])
 
 # -----------------------------------------------------------------------
 # Configuration
 # -----------------------------------------------------------------------
 UNLEARN_PORT: int = int(os.environ.get("UNLEARN_PORT", "8765"))
+
 
 def _get_known_clients() -> set:
     if "KNOWN_CLIENTS" in os.environ:
@@ -50,16 +43,13 @@ def _get_known_clients() -> set:
     from dacm import discover_clients
     return set(discover_clients())
 
-KNOWN_CLIENTS: set = _get_known_clients()
 
-# Active client registry — starts as all known clients; updated after each
-# successful unlearning so repeated requests are correctly rejected.
+KNOWN_CLIENTS: set = _get_known_clients()
 _active_clients: set = set(KNOWN_CLIENTS)
 
-# State flags
-_pending_request: dict = {}       # {"client_id": str} when a request is pending
-_pending_lock = threading.Lock()  # serialises concurrent requests
-_unlearning_running = False       # True while a workflow is executing
+_pending_request: dict = {}
+_pending_lock = threading.Lock()
+_unlearning_running = False
 
 
 # -----------------------------------------------------------------------
@@ -67,11 +57,7 @@ _unlearning_running = False       # True while a workflow is executing
 # -----------------------------------------------------------------------
 
 def _validate_request(client_id: str) -> tuple[bool, str]:
-    """
-    Validate an incoming unlearning request.
-
-    Returns (ok: bool, reason: str)
-    """
+    """Validate an incoming unlearning request."""
     global _unlearning_running, _pending_request
 
     if not client_id:
@@ -110,13 +96,7 @@ def _validate_request(client_id: str) -> tuple[bool, str]:
 # -----------------------------------------------------------------------
 
 def _admin_approval_prompt(client_id: str) -> bool:
-    """
-    Block until the administrator types 'y' or 'n'.
-    Returns True if accepted, False if rejected.
-
-    This function is intentionally isolated so it can later be replaced
-    with a dashboard button / REST callback without touching any other logic.
-    """
+    """Block until the administrator types 'y' or 'n'."""
     print("\n")
     print("=" * 42)
     print("      UNLEARNING REQUEST RECEIVED      ")
@@ -128,7 +108,6 @@ def _admin_approval_prompt(client_id: str) -> bool:
         try:
             answer = input("  Accept request? [y/n]: ").strip().lower()
         except EOFError:
-            # Non-interactive environment (e.g. piped input)
             answer = "n"
 
         if answer in ("y", "yes"):
@@ -147,23 +126,19 @@ def _admin_approval_prompt(client_id: str) -> bool:
 # -----------------------------------------------------------------------
 
 def _handle_approved_or_rejected(client_id: str):
-    """
-    Run the full approval → workflow sequence in a background thread
-    so the HTTP response can be sent immediately while this runs.
-    """
+    """Run the approval -> workflow sequence in a background thread."""
     global _pending_request, _unlearning_running, _active_clients
 
     accepted = _admin_approval_prompt(client_id)
 
     if not accepted:
         print(f"[REQUEST] Unlearning request from {client_id} was REJECTED by admin.")
-        print(f"[UNLEARNING] No unlearning performed.")
-        print(f"[DACM] No recovery triggered.")
+        print("[UNLEARNING] No unlearning performed.")
+        print("[DACM] No recovery triggered.")
         with _pending_lock:
             _pending_request = {}
         return
 
-    # Mark as running
     with _pending_lock:
         _unlearning_running = True
         _pending_request = {}
@@ -172,11 +147,9 @@ def _handle_approved_or_rejected(client_id: str):
         from unlearn_workflow import run_unlearn_workflow, SUFFIX
 
         print(f"[UNLEARNING] Target client: {client_id}")
-        print(f"[UNLEARNING] Existing unlearning procedure started")
+        print("[UNLEARNING] Unlearning and verification workflow started")
 
-        # Pass a *copy* of the current active set so the workflow can mutate it
         active_copy = set(_active_clients)
-
         success = run_unlearn_workflow(
             target_client=client_id,
             suffix=SUFFIX,
@@ -184,7 +157,6 @@ def _handle_approved_or_rejected(client_id: str):
         )
 
         if success:
-            # Persist removal in the server's registry
             _active_clients.discard(client_id)
             print(f"\n[SERVER] Active clients updated: {sorted(_active_clients)}")
         else:
@@ -206,18 +178,13 @@ def _handle_approved_or_rejected(client_id: str):
 class UnlearningRequestHandler(BaseHTTPRequestHandler):
 
     def log_message(self, format, *args):  # noqa: A002
-        # Suppress default HTTP access log; our own prints are clearer
         pass
 
-    # ----------------------------------------------------------------
-    # POST /request-unlearning
-    # ----------------------------------------------------------------
     def do_POST(self):  # noqa: N802
         if self.path != "/request-unlearning":
             self._send_json(404, {"error": f"Unknown endpoint: {self.path}"})
             return
 
-        # Parse body
         content_length = int(self.headers.get("Content-Length", 0))
         raw_body = self.rfile.read(content_length) if content_length else b""
 
@@ -238,7 +205,6 @@ class UnlearningRequestHandler(BaseHTTPRequestHandler):
 
         print(f"\n[REQUEST] Unlearning request received from {client_id}")
 
-        # Validate
         with _pending_lock:
             ok, reason = _validate_request(client_id)
             if not ok:
@@ -246,13 +212,11 @@ class UnlearningRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(409, {"status": "REJECTED", "reason": reason})
                 return
 
-            # Mark as pending
             _pending_request["client_id"] = client_id
 
         print(f"[VALIDATION] Client {client_id} is active")
-        print(f"[REQUEST] Status: PENDING")
+        print("[REQUEST] Status: PENDING")
 
-        # Respond immediately — admin interaction runs in background thread
         self._send_json(202, {
             "status": "PENDING",
             "client_id": client_id,
@@ -262,7 +226,6 @@ class UnlearningRequestHandler(BaseHTTPRequestHandler):
             ),
         })
 
-        # Fire-and-forget background thread for approval + workflow
         t = threading.Thread(
             target=_handle_approved_or_rejected,
             args=(client_id,),
@@ -270,9 +233,6 @@ class UnlearningRequestHandler(BaseHTTPRequestHandler):
         )
         t.start()
 
-    # ----------------------------------------------------------------
-    # GET /status — handy health-check
-    # ----------------------------------------------------------------
     def do_GET(self):  # noqa: N802
         if self.path == "/status":
             self._send_json(200, {
@@ -285,9 +245,6 @@ class UnlearningRequestHandler(BaseHTTPRequestHandler):
         else:
             self._send_json(404, {"error": f"Unknown endpoint: {self.path}"})
 
-    # ----------------------------------------------------------------
-    # Helper
-    # ----------------------------------------------------------------
     def _send_json(self, status_code: int, payload: dict):
         body = json.dumps(payload, indent=2).encode()
         self.send_response(status_code)
@@ -297,22 +254,28 @@ class UnlearningRequestHandler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
 
-# -----------------------------------------------------------------------
-# Entry point
-# -----------------------------------------------------------------------
-
 if __name__ == "__main__":
+    from unlearn_workflow import get_effective_unlearn_config
+
+    eff_cfg = get_effective_unlearn_config()
     print("\n" + "=" * 60)
     print("  UNLEARNING REQUEST SERVER")
     print("=" * 60)
+    print(f"  Env file        : {_LOADED_ENV_FILE or 'none (process env / defaults)'}")
     print(f"  Port            : {UNLEARN_PORT}")
     print(f"  Known clients   : {sorted(KNOWN_CLIENTS)}")
     print(f"  Active clients  : {sorted(_active_clients)}")
-    print(f"  Admin approval  : terminal prompt [y/n]")
+    print(f"  Suffix          : {eff_cfg['suffix']}")
+    print(f"  Unlearn LR/Steps: {eff_cfg['unlearn_lr']} / {eff_cfg['unlearn_steps']}")
+    print(f"  DACM Params     : tau_safe={eff_cfg['dacm_tau_safe']}, alpha={eff_cfg['dacm_alpha']}, "
+          f"epochs={eff_cfg['dacm_recovery_epochs']}, lr={eff_cfg['dacm_recovery_lr']}, "
+          f"wd={eff_cfg['dacm_weight_decay']}, opt={eff_cfg['dacm_recovery_optimizer']}")
+    print(f"  DACM DP-SGD     : {eff_cfg['dacm_use_dp']} (USE_DP={eff_cfg['use_dp']})")
+    print("  Admin approval  : terminal prompt [y/n]")
     print("=" * 60)
     print(f"\n[UNLEARN SERVER] Listening on http://0.0.0.0:{UNLEARN_PORT}")
-    print(f"[UNLEARN SERVER] Waiting for unlearning requests...")
-    print(f"[UNLEARN SERVER] Press Ctrl+C to stop.\n")
+    print("[UNLEARN SERVER] Waiting for unlearning requests...")
+    print("[UNLEARN SERVER] Press Ctrl+C to stop.\n")
 
     httpd = HTTPServer(("0.0.0.0", UNLEARN_PORT), UnlearningRequestHandler)
     try:
