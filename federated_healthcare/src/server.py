@@ -1,6 +1,7 @@
 import flwr as fl
 import os
 import sys
+import subprocess
 import time
 import math
 import numpy as np
@@ -1286,3 +1287,42 @@ if __name__ == "__main__":
     run_manager.save_metadata()
 
     print(f"\n[Server] Retraining cycle finished successfully for Run {run_manager.run_id}!")
+
+    sender_script = SRC_DIR.parent.parent / "prediction_app" / "server_sender.py"
+    sender_config = Path(
+        os.environ.get(
+            "PREDICTION_APP_CONFIG",
+            str(sender_script.parent / "config.json"),
+        )
+    )
+    print(f"[ModelDelivery] Sending final selected checkpoint: {selected_ckpt}")
+    try:
+        delivery = subprocess.run(
+            [
+                sys.executable,
+                str(sender_script),
+                "--model",
+                str(selected_ckpt),
+                "--config",
+                str(sender_config),
+            ],
+            cwd=str(SRC_DIR.parent.parent),
+            capture_output=True,
+            text=True,
+            timeout=300,
+            check=False,
+        )
+        if delivery.stdout:
+            print(delivery.stdout.rstrip())
+        if delivery.stderr:
+            print(delivery.stderr.rstrip(), file=sys.stderr)
+        if delivery.returncode:
+            print(
+                f"[ModelDelivery] Sender exited with status {delivery.returncode}; "
+                "federated training remains complete."
+            )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        print(
+            f"[ModelDelivery] Could not complete model delivery: {exc}. "
+            "Federated training remains complete."
+        )

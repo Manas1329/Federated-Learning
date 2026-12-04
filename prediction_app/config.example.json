@@ -1,0 +1,17 @@
+{
+  "model_directory": "models",
+  "received_directory": "models/received",
+  "receiver_host": "0.0.0.0",
+  "receiver_port": 8765,
+  "hospital_ips": [],
+  "transfer_secret": "",
+  "device_preference": "auto",
+  "tls": {
+    "enabled": false,
+    "certificate": "",
+    "private_key": "",
+    "ca_certificate": ""
+  },
+  "sender_retries": 3,
+  "sender_retry_delay_seconds": 2
+}

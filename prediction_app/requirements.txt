@@ -1,0 +1,5 @@
+PySide6>=6.5,<7
+torch==2.2.0
+torchvision==0.17.0
+Pillow>=10
+opacus==1.4.1
