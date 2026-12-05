@@ -6,8 +6,8 @@ federated server. Results are research predictions, not clinical diagnoses.
 
 ## Install
 
-Use Python 3.11 and install PyTorch/torchvision builds appropriate for the
-hospital computer (CPU or CUDA), followed by the app dependencies:
+Use Python 3.11 with an NVIDIA driver compatible with CUDA 12.8. The app
+requirements pin the PyTorch CUDA 12.8 wheels listed below:
 
 ```powershell
 python -m venv .venv
@@ -15,6 +15,11 @@ python -m venv .venv
 python -m pip install --upgrade pip
 python -m pip install -r prediction_app\requirements.txt
 ```
+
+For a CPU-only hospital, change the extra index URL to
+`https://download.pytorch.org/whl/cpu` and change the three PyTorch wheel tags
+from `+cu128` to `+cpu`. Setting `device_preference` to `cpu` selects CPU
+inference but does not change which PyTorch wheel is installed.
 
 The app imports the existing `ChestCNN` from `federated_healthcare/src/model.py`.
 Run it from the repository root:

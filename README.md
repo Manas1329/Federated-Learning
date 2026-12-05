@@ -117,11 +117,8 @@ Ensure you have Python 3.11 installed. Create a virtual environment and install 
 python -m venv venv
 venv\Scripts\activate      # On Windows
 source venv/bin/activate    # On Linux/macOS
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 ```
-venv\Scripts\activate
-python -m pip uninstall -y torch torchvision torchaudio
-python -m pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu128
 
 
 ### 2. Running Federated Learning
